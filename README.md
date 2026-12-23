@@ -20,9 +20,14 @@ Requiere Node 18 o superior. Funciona con `import` y con `require`, y trae sus t
 
 ## Instalación
 
+Todavía no está publicada en npm. Se instala desde este repositorio:
+
 ```bash
-npm install cobros
+npm install github:leandro3742/cobros#v0.1.1
 ```
+
+`#v0.1.1` fija la versión; para actualizar, cambiá el número por el de la versión nueva
+(ver [CHANGELOG.md](./CHANGELOG.md)). En el código se importa como `cobros`.
 
 ## Uso completo
 

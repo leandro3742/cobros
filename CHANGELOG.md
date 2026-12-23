@@ -4,7 +4,7 @@ Este proyecto sigue [versionado semántico](https://semver.org/lang/es/).
 
 ## 0.1.1 - 2026-12-22
 
-- Publicada en npm: se instala con `npm install cobros`.
+- Se instala desde el repositorio: `npm install github:leandro3742/cobros#v0.1.1`. Todavía no está en npm.
 - El paquete ya no incluye mapas de depuración, y pesa menos de la mitad.
 - Licencia MIT y `SECURITY.md`.
 
