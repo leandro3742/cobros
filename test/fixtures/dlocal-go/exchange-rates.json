@@ -1,0 +1,6 @@
+[
+  { "source_currency": "USD", "target_currency": "BRL", "value": 6.65227 },
+  { "source_currency": "USD", "target_currency": "UYU", "value": 40.0 },
+  { "source_currency": "USD", "target_currency": "ARS", "value": "1000.50" },
+  { "source_currency": "USD", "target_currency": "EUR", "value": 1.0294 }
+]

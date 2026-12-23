@@ -1,0 +1,39 @@
+{
+  "id": "0123456789abcdef0123456789abcdef",
+  "payer_id": 123456789,
+  "payer_email": "",
+  "back_url": "https://example.com/back",
+  "collector_id": 202809963,
+  "application_id": 1234567890123456,
+  "status": "pending",
+  "reason": "Monthly plan",
+  "external_reference": "sub-1042",
+  "date_created": "2026-12-21T14:39:06.000-04:00",
+  "last_modified": "2026-12-21T14:39:06.000-04:00",
+  "init_point": "https://www.mercadopago.com.uy/subscriptions/checkout?preapproval_id=0123456789abcdef0123456789abcdef&activation=true",
+  "auto_recurring": {
+    "frequency": 1,
+    "frequency_type": "months",
+    "transaction_amount": 990,
+    "currency_id": "UYU",
+    "start_date": "2026-12-21T14:39:06.000-04:00",
+    "has_billing_day": false,
+    "free_trial": null
+  },
+  "summarized": {
+    "quotas": null,
+    "charged_quantity": null,
+    "pending_charge_quantity": null,
+    "charged_amount": null,
+    "pending_charge_amount": null,
+    "semaphore": null,
+    "last_charged_date": null,
+    "last_charged_amount": null
+  },
+  "next_payment_date": "2026-12-21T14:39:06.000-04:00",
+  "payment_method_id": null,
+  "payment_method_id_secondary": null,
+  "first_invoice_offset": null,
+  "subscription_id": "0123456789abcdef0123456789abcdef",
+  "owner": null
+}

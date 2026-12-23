@@ -1,0 +1,159 @@
+# Qué está verificado contra las pasarelas reales
+
+Los tests automáticos (`npm test`) no llaman a ninguna API: usan respuestas armadas a
+partir de la documentación de cada proveedor. Este archivo registra qué se comprobó
+además contra la API real, y qué no. **Lo que figura como "sin verificar" puede fallar
+en producción aunque los tests pasen.**
+
+Última actualización: 2026-12-22.
+
+## Mercado Pago, variante Preferences (Checkout Pro)
+
+Verificado con una cuenta de prueba de Uruguay, en UYU.
+
+| Qué | Estado |
+| --- | --- |
+| Crear link de pago | Verificado |
+| Vencimiento del link y `expiresAt` | Verificado |
+| Pago aprobado (`paid`), con saldo en cuenta y con tarjeta | Verificado |
+| Pago rechazado (`rejected`) | Verificado |
+| Pago pendiente en efectivo (`pending`), leído con `getPayment` y `findPaymentByReference` | Verificado |
+| Reembolso total hecho desde la web (`refunded`) | Verificado |
+| `getPayment` y `findPaymentByReference` | Verificado |
+| Aviso firmado: se acepta, y se rechaza si se altera el id | Verificado |
+| Avisos en formato viejo (IPN): se aceptan y se ignoran | Verificado |
+| Aviso de un pago por la configuración del panel (evento "Pagos"), para un link sin URL de aviso propia | Verificado |
+| Errores: token inválido, pago inexistente | Verificado |
+
+### Sin verificar
+
+| Qué | Por qué no se probó | Riesgo si falla |
+| --- | --- | --- |
+| **Aviso de un pago pendiente** | El pago pendiente de prueba se creó sin URL de aviso | La app podría no enterarse por aviso de que hay un pago en curso |
+| **Pago pendiente que vence (`expired`)** | Hay que esperar a que caduque el cupón. Hay un cupón de Abitab de prueba que vence el 2026-12-24: consultar ese pago después de esa fecha lo verifica | Un pago vencido podría informarse como `cancelled` en vez de `expired` |
+| **Pago que queda en revisión** (`in_process`) | No se reprodujo | Se informa como `pending`; no se comprobó |
+| **Pago cancelado (`cancelled`)** | No se reprodujo | Bajo: es un estado final sin cobro |
+| **Disputa (`disputed`) y contracargo** | No se pueden provocar a voluntad en pruebas | Un contracargo se informa como `refunded`; no se comprobó |
+| **Reembolso parcial** | No se probó | Mercado Pago lo informa con otro detalle; hoy podría leerse como `paid` |
+| **Otras monedas y países** | Solo se probó Uruguay en UYU | Formatos de monto o documento distintos |
+| **Credenciales de producción y dinero real** | Solo se usaron credenciales de prueba | Diferencias de comportamiento entre ambientes |
+
+El mapeo de estos estados sale de la documentación de Mercado Pago y está cubierto por
+tests con respuestas armadas, no por pagos reales.
+
+### Notas
+
+- Un link que vence sin que nadie intente pagar no genera aviso ni pago. Se detecta con
+  `expiresAt`.
+- Cuando el link lleva su propia URL de aviso (`webhookUrl`), cada evento llega por dos
+  vías: un aviso firmado y una copia en formato viejo que no se puede verificar. Solo
+  el firmado se usa. Cuando el aviso sale de la configuración del panel, llega solo el
+  firmado.
+- Para recibir avisos de pagos por el panel hay que activar el evento "Pagos" (figura
+  como "Pagos (legacy)"). Al probar, se configura en la aplicación de la cuenta Vendedor
+  de prueba, pestaña "Modo productivo" (ver la sección de suscripciones).
+- Reembolsar por API con el token de prueba devolvió 401 ("Unauthorized use of live
+  credentials"). La librería no ofrece reembolsos todavía; si se agregan, hay que
+  resolver qué credencial exigen.
+
+## Mercado Pago, suscripciones
+
+Verificado con una cuenta de prueba de Uruguay, en UYU, con frecuencia diaria y mensual.
+
+| Qué | Estado |
+| --- | --- |
+| Crear una suscripción, con y sin período de prueba gratis | Verificado |
+| Autorización del pagador: pasa a `active` | Verificado |
+| Primer cobro aprobado al autorizar | Verificado |
+| Segundo cobro, hecho por Mercado Pago al día siguiente, leído con `checkSubscription` | Verificado |
+| `getSubscription` | Verificado |
+| `listSubscriptionPayments`, con cobro aprobado y con cobro rechazado | Verificado |
+| `checkSubscription` sobre una suscripción activa y pagada, una con el primer cobro rechazado y una cancelada | Verificado |
+| El pago de cada cobro lleva la referencia de la suscripción | Verificado |
+| Pausar y reanudar una suscripción activa | Verificado |
+| Cancelar, y que cancelar es definitivo | Verificado |
+| Aviso firmado de un cambio en la suscripción (`onSubscription`), y su rechazo si se altera el id | Verificado |
+| Errores: suscripción inexistente, email inválido, transición no permitida | Verificado |
+
+Comportamientos reales que no figuran en la documentación de Mercado Pago:
+
+- **Si el primer cobro es rechazado, la suscripción queda `cancelled`** de inmediato.
+- El contador de cobros que informa Mercado Pago (`charged_quantity`) cuenta intentos,
+  también los rechazados. Por eso la librería no lo expone; los cobros se leen con
+  `listSubscriptionPayments`.
+- Buscar suscripciones por referencia externa no filtra bien. Hay que guardar el id.
+- El aviso de un cambio en la suscripción tardó cerca de 2 minutos en llegar.
+
+### Dónde se configuran los avisos al probar
+
+Los avisos de suscripciones no se pueden indicar por suscripción: salen de la
+configuración de Webhooks de **la aplicación cuyas credenciales la crearon**. Al probar,
+esa no es la aplicación de la cuenta real:
+
+- Las "credenciales de prueba" de una aplicación pertenecen a otra aplicación, creada
+  por Mercado Pago dentro de la cuenta **Vendedor de prueba** (con un nombre del estilo
+  `TestApp-xxxxxxxx`). Su número es el segundo tramo del Access Token.
+- Mercado Pago trata lo que opera esa cuenta como productivo (`live_mode: true`).
+- Por eso hay que iniciar sesión **como la cuenta Vendedor de prueba**, abrir esa
+  aplicación y configurar la URL y los eventos en la pestaña **"Modo productivo"**.
+
+Con la URL cargada en la aplicación de la cuenta real, o en "Modo de prueba", no llegó
+ningún aviso. Eventos necesarios: "Planes y suscripciones" para los cambios de la
+suscripción, y "Pagos" para el pago de cada cobro.
+
+### Sin verificar
+
+| Qué | Por qué no se probó | Riesgo si falla |
+| --- | --- | --- |
+| **Aviso del pago de cada cobro** (`onPaid` por cada cobro) | En el segundo cobro (2026-12-22) no llegó, porque el evento "Pagos" estaba apagado. Ya activado, el mismo evento avisó bien un pago único; falta verlo en un cobro de suscripción, el del 2026-12-23 | Bajo. Igual conviene consultar además con `checkSubscription` |
+| **Aviso del cobro programado** (`subscription_authorized_payment`) | Con "Planes y suscripciones" activado, no llegó en el segundo cobro. La librería lo acepta e ignora | Ninguno: el cobro se sigue por el aviso de pago o por consulta |
+| **Cobro recurrente rechazado y sus reintentos** | No se reprodujo. Mercado Pago no documenta cuántos reintentos hace | No se sabe en qué estado queda la suscripción |
+| **Vencimiento por `endAt`, y fecha de inicio `startAt`** | No se probó | Fechas mal interpretadas |
+| **Cambio de monto y de tarjeta** | La librería no lo ofrece todavía | — |
+
+## Mercado Pago, variante Orders
+
+**No implementada. Descartada con evidencia.** Prueba exploratoria contra la API real,
+con credenciales de prueba de Uruguay:
+
+| Qué | Resultado |
+| --- | --- |
+| Crear una orden (`POST /v1/orders`) | Funciona. Exige la cabecera `X-Idempotency-Key` |
+| Consultar y buscar órdenes | Funciona. La búsqueda exige rango de fechas y tarda cerca de un minuto en ver una orden nueva |
+| Pagar desde la URL de la orden | El pago se registra en la API de pagos, no en la orden |
+| Estado de la orden después de pagar | **Nunca reflejó el pago.** Las cuatro órdenes pagadas siguieron en `created` y a las 24 horas Mercado Pago las pasó a `canceled` / `expired`, sin pagos |
+| Aviso de la orden | Con los avisos bien configurados llegó `order.canceled` de una de las cuatro órdenes, con firma válida. De las otras tres no llegó |
+
+Las cuatro órdenes, todas con el Access Token de prueba de la aplicación:
+
+| Orden | Comprador | Medio | Pago | Orden |
+| --- | --- | --- | --- | --- |
+| 1 | Cuenta de prueba | Saldo en cuenta | Aprobado | Vencida sin pago |
+| 2 | Invitado | Cupón de Abitab | Pendiente | Vencida sin pago |
+| 3 | Cuenta de prueba | Visa | Aprobado | Vencida sin pago |
+| 4 | Invitado | Visa | Aprobado | Vencida sin pago |
+
+La última sigue exactamente el procedimiento de prueba de la guía de Orders (credenciales
+de prueba, invitado, tarjeta de prueba, titular `APRO`). La guía no documenta ningún paso
+adicional: ni otra llamada, ni un script en el navegador, ni otra configuración.
+
+Una pasarela hecha sobre Orders informaría como impago un cobro aprobado. No se sabe si
+es una limitación del modo prueba, de la cuenta o del país. Los caminos que quedan son
+consultar a soporte de Mercado Pago, o probar con credenciales de
+producción.
+
+### Para probar con tarjeta en modo prueba
+
+El resultado no depende de la tarjeta ni del documento: lo define el **nombre del
+titular**. `APRO` aprueba; cualquier otro nombre rechaza con "error general"
+(`cc_rejected_other_reason`). Usar las tarjetas de prueba del panel de la aplicación.
+
+## dLocal Go
+
+**Nada verificado contra la API real**: no hubo credenciales. Todo sale de su
+documentación. Puntos de mayor riesgo:
+
+- La firma de los avisos: el ejemplo de la documentación no coincide con la fórmula que
+  la misma documentación describe.
+- Las cotizaciones: la documentación solo muestra ese servicio en producción.
+- El monto en unidades mayores: no está dicho de forma explícita.

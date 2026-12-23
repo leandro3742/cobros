@@ -1,0 +1,50 @@
+{
+  "paging": { "offset": 0, "limit": 12, "total": 3 },
+  "results": [
+    {
+      "preapproval_id": "0123456789abcdef0123456789abcdef",
+      "id": 7000000001,
+      "type": "recurring",
+      "status": "processed",
+      "date_created": "2026-12-21T14:59:27.000-04:00",
+      "last_modified": "2026-12-21T14:59:29.000-04:00",
+      "transaction_amount": 990,
+      "currency_id": "UYU",
+      "reason": "Monthly plan",
+      "external_reference": "sub-1042",
+      "payment": { "id": 10000000001, "status": "approved", "status_detail": "accredited" },
+      "retry_attempt": 1,
+      "debit_date": "2026-12-21T14:59:27.000-04:00"
+    },
+    {
+      "preapproval_id": "0123456789abcdef0123456789abcdef",
+      "id": 7000000002,
+      "type": "recurring",
+      "status": "recycling",
+      "date_created": "2027-01-21T14:59:27.000-04:00",
+      "last_modified": "2027-01-21T14:59:29.000-04:00",
+      "transaction_amount": 990,
+      "currency_id": "UYU",
+      "reason": "Monthly plan",
+      "external_reference": "sub-1042",
+      "payment": { "id": 10000000002, "status": "rejected", "status_detail": "cc_rejected_other_reason" },
+      "rejection_code": "cc_rejected_other_reason",
+      "retry_attempt": 1,
+      "debit_date": "2027-01-21T14:59:27.000-04:00"
+    },
+    {
+      "preapproval_id": "0123456789abcdef0123456789abcdef",
+      "id": 7000000003,
+      "type": "recurring",
+      "status": "scheduled",
+      "date_created": "2027-02-21T14:59:27.000-04:00",
+      "last_modified": "2027-02-21T14:59:27.000-04:00",
+      "transaction_amount": 990,
+      "currency_id": "UYU",
+      "reason": "Monthly plan",
+      "external_reference": "sub-1042",
+      "retry_attempt": 0,
+      "debit_date": "2027-02-21T14:59:27.000-04:00"
+    }
+  ]
+}

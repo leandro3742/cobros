@@ -1,0 +1,25 @@
+{
+  "id": 20359978,
+  "date_created": "2024-11-25T10:04:58.000-04:00",
+  "date_approved": "2024-11-25T10:05:02.000-04:00",
+  "date_last_updated": "2024-11-25T10:05:02.000-04:00",
+  "status": "approved",
+  "status_detail": "accredited",
+  "currency_id": "UYU",
+  "description": "Orden 1042",
+  "live_mode": false,
+  "external_reference": "orden-1042",
+  "transaction_amount": 1500.5,
+  "transaction_amount_refunded": 0,
+  "payment_method_id": "visa",
+  "payment_type_id": "credit_card",
+  "installments": 1,
+  "payer": {
+    "id": "123",
+    "email": "ana@example.com",
+    "first_name": "Ana",
+    "last_name": "Pereira",
+    "identification": { "type": "CI", "number": "12345672" },
+    "type": "customer"
+  }
+}

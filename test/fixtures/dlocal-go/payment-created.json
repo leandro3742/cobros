@@ -1,0 +1,16 @@
+{
+  "id": "DP-54354",
+  "amount": 500.00,
+  "currency": "BRL",
+  "country": "BR",
+  "description": "Order 83778 - example.com",
+  "created_date": "2024-11-25T14:03:12.000Z",
+  "status": "PENDING",
+  "order_id": "83778",
+  "notification_url": "https://example.com/avisos",
+  "success_url": "https://example.com/gracias",
+  "back_url": "https://example.com/carrito",
+  "redirect_url": "https://checkout-sbx.dlocalgo.com/validate/aBcD1234",
+  "merchant_checkout_token": "aBcD1234",
+  "direct": false
+}

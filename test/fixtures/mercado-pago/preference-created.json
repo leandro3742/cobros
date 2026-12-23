@@ -1,0 +1,14 @@
+{
+  "id": "202809963-920c288b-4ebb-40be-966f-700250fa5370",
+  "collector_id": 202809963,
+  "operation_type": "regular_payment",
+  "items": [
+    { "id": "orden-1042", "title": "Orden 1042", "quantity": 1, "unit_price": 1500.5, "currency_id": "UYU" }
+  ],
+  "external_reference": "orden-1042",
+  "notification_url": "https://example.com/avisos",
+  "expires": false,
+  "date_created": "2024-11-25T10:03:12.000-04:00",
+  "init_point": "https://www.mercadopago.com.uy/checkout/v1/redirect?pref_id=202809963-920c288b-4ebb-40be-966f-700250fa5370",
+  "sandbox_init_point": "https://sandbox.mercadopago.com.uy/checkout/v1/redirect?pref_id=202809963-920c288b-4ebb-40be-966f-700250fa5370"
+}

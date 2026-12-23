@@ -1,0 +1,1 @@
+{ "message": "Payment not found", "error": "not_found", "status": 404, "cause": [{ "code": 2000, "description": "Payment not found" }] }
