@@ -60,7 +60,7 @@ prueba", o en otra aplicación, en producción no llega ninguno.
 ## 4. Conectar la librería
 
 ```ts
-import { createGateway, createWebhookHandler, checkSubscription } from 'cobros';
+import { createGateway, createWebhookHandler, checkSubscription } from 'latam-payments';
 
 const gateway = createGateway({
   gateway: 'mercado-pago',

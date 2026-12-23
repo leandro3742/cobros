@@ -2,9 +2,13 @@
 
 Este proyecto sigue [versionado semántico](https://semver.org/lang/es/).
 
+## 0.1.2 - 2026-12-23
+
+- Publicada en npm con el nombre `latam-payments`: se instala con `npm install latam-payments`. El nombre anterior, `cobros`, no pudo usarse en npm por parecerse a otros paquetes.
+
 ## 0.1.1 - 2026-12-22
 
-- Se instala desde el repositorio: `npm install github:leandro3742/cobros#v0.1.1`. Todavía no está en npm.
+- Se instala desde el repositorio: `npm install github:leandro3742/latam-payments#v0.1.1`. Todavía no está en npm.
 - El paquete ya no incluye mapas de depuración, y pesa menos de la mitad.
 - Licencia MIT y `SECURITY.md`.
 

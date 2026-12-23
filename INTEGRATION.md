@@ -1,4 +1,4 @@
-# Integrating `cobros`
+# Integrating `latam-payments`
 
 This guide is written for developers and for AI coding assistants. Following it
 top to bottom gives a complete, correct payments integration. The whole
@@ -12,18 +12,15 @@ of it. If you find yourself writing any of that, stop and use the library call.
 ## 1. Install
 
 ```bash
-npm install github:leandro3742/cobros#v0.1.1
+npm install latam-payments
 ```
-
-It is installed from its GitHub repository; it is not on the npm registry yet.
-The import name is `cobros`.
 
 Node 18+. Works with `import` and `require`. Types are included.
 
 ## 2. Create the gateway from a config object
 
 ```ts
-import { createGateway, type GatewayConfig } from 'cobros';
+import { createGateway, type GatewayConfig } from 'latam-payments';
 
 const config: GatewayConfig = {
   gateway: 'mercado-pago',
@@ -71,7 +68,7 @@ const link = await gateway.createPaymentLink({
 ## 4. Add the webhook route
 
 ```ts
-import { createWebhookHandler } from 'cobros';
+import { createWebhookHandler } from 'latam-payments';
 
 const webhooks = createWebhookHandler({
   gateway,
@@ -172,7 +169,7 @@ equals the subscription's. That is how a charge is matched to a customer.
 immediate and does not depend on any webhook:
 
 ```ts
-import { checkSubscription } from 'cobros';
+import { checkSubscription } from 'latam-payments';
 
 const check = await checkSubscription(gateway, subscriptionId);
 // check.active  -> the payer authorised it and it is running
@@ -270,7 +267,7 @@ package. Point the person who owns the Mercado Pago account to it. In short:
 ## Testing the app without a real gateway
 
 ```ts
-import { createMockGateway, createWebhookHandler } from 'cobros';
+import { createMockGateway, createWebhookHandler } from 'latam-payments';
 
 const gateway = createMockGateway();
 const webhooks = createWebhookHandler({ gateway, onPaid });

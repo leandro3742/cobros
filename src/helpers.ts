@@ -18,7 +18,7 @@ export type GatewayConfig =
  * Creates the gateway named in `config.gateway` with its credentials.
  *
  * Integration guide for developers and AI assistants: see `INTEGRATION.md` in
- * this package (`node_modules/cobros/INTEGRATION.md`).
+ * this package (`node_modules/latam-payments/INTEGRATION.md`).
  */
 export function createGateway(config: GatewayConfig): Gateway {
   switch (config?.gateway) {

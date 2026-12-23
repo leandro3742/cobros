@@ -1,4 +1,4 @@
-# cobros
+# latam-payments
 
 Librería de cobros para Node: le pasás las credenciales de la pasarela y cobrás con el
 mismo código, sea cual sea el proveedor.
@@ -12,7 +12,7 @@ mismo código, sea cual sea el proveedor.
 
 Requiere Node 18 o superior. Funciona con `import` y con `require`, y trae sus tipos de TypeScript.
 
-> **¿Integrás con un asistente de IA?** Pedile que siga `node_modules/cobros/INTEGRATION.md`.
+> **¿Integrás con un asistente de IA?** Pedile que siga `node_modules/latam-payments/INTEGRATION.md`.
 > Es la receta completa, con las reglas que evitan los errores típicos.
 
 > **Antes de usarla en producción** mirá [VERIFICATION.md](./VERIFICATION.md), qué se
@@ -20,19 +20,14 @@ Requiere Node 18 o superior. Funciona con `import` y con `require`, y trae sus t
 
 ## Instalación
 
-Todavía no está publicada en npm. Se instala desde este repositorio:
-
 ```bash
-npm install github:leandro3742/cobros#v0.1.1
+npm install latam-payments
 ```
-
-`#v0.1.1` fija la versión; para actualizar, cambiá el número por el de la versión nueva
-(ver [CHANGELOG.md](./CHANGELOG.md)). En el código se importa como `cobros`.
 
 ## Uso completo
 
 ```ts
-import { createGateway, createWebhookHandler } from 'cobros';
+import { createGateway, createWebhookHandler } from 'latam-payments';
 
 // 1. La pasarela, con las credenciales de tu gestor de secretos o tu base
 const gateway = createGateway({
@@ -194,7 +189,7 @@ que la suscripción**. Con eso sabés a qué cliente corresponde.
 `checkSubscription` lo responde en una llamada, consultando a la pasarela:
 
 ```ts
-import { checkSubscription } from 'cobros';
+import { checkSubscription } from 'latam-payments';
 
 const check = await checkSubscription(gateway, subscriptionId);
 if (check.paid) await grantAccess(customer.id);
@@ -298,7 +293,7 @@ MP_ACCESS_TOKEN=... node examples/try-mercado-pago.mjs 100 UYU
 para simular lo que haría el pagador:
 
 ```ts
-import { createMockGateway, createWebhookHandler } from 'cobros';
+import { createMockGateway, createWebhookHandler } from 'latam-payments';
 
 const gateway = createMockGateway({ exchangeRates: { UYU: 40 } });
 const webhooks = createWebhookHandler({ gateway, onPaid });

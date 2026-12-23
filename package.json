@@ -1,6 +1,6 @@
 {
-  "name": "cobros",
-  "version": "0.1.1",
+  "name": "latam-payments",
+  "version": "0.1.2",
   "description": "Librería de cobros con una interfaz común para pasarelas de pago: Mercado Pago, dLocal Go y una pasarela simulada para tests.",
   "keywords": [
     "pagos",
@@ -15,13 +15,13 @@
   ],
   "license": "MIT",
   "author": "Leandro Marrero",
-  "homepage": "https://github.com/leandro3742/cobros#readme",
+  "homepage": "https://github.com/leandro3742/latam-payments#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leandro3742/cobros.git"
+    "url": "git+https://github.com/leandro3742/latam-payments.git"
   },
   "bugs": {
-    "url": "https://github.com/leandro3742/cobros/issues"
+    "url": "https://github.com/leandro3742/latam-payments/issues"
   },
   "type": "module",
   "main": "./dist/index.cjs",

@@ -54,7 +54,7 @@ async function readNodeBody(req: NodeWebhookRequest): Promise<string | Uint8Arra
   if (typeof req.body === 'string' || req.body instanceof Uint8Array) return req.body;
   if (req.body !== undefined || req.readableEnded) {
     throw new InvalidRequestError(
-      'cobros',
+      'latam-payments',
       'El cuerpo del aviso ya fue leído o parseado. Registrá la ruta de avisos antes de express.json(), o usá express.raw({ type: "*/*" }) en esa ruta',
       { field: 'body' },
     );
@@ -65,7 +65,7 @@ async function readNodeBody(req: NodeWebhookRequest): Promise<string | Uint8Arra
     const buffer = typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer);
     size += buffer.length;
     if (size > MAX_BODY_BYTES) {
-      throw new InvalidRequestError('cobros', 'El cuerpo del aviso supera el tamaño máximo', { field: 'body' });
+      throw new InvalidRequestError('latam-payments', 'El cuerpo del aviso supera el tamaño máximo', { field: 'body' });
     }
     chunks.push(buffer);
   }
@@ -87,12 +87,12 @@ async function readNodeBody(req: NodeWebhookRequest): Promise<string | Uint8Arra
  */
 export function createWebhookHandler(options: WebhookHandlerOptions): WebhookHandler {
   if (!options?.gateway) {
-    throw new InvalidRequestError('cobros', 'createWebhookHandler necesita la pasarela (gateway)', {
+    throw new InvalidRequestError('latam-payments', 'createWebhookHandler necesita la pasarela (gateway)', {
       field: 'gateway',
     });
   }
   if (![options.onPaid, options.onPayment, options.onSubscription].some((callback) => typeof callback === 'function')) {
-    throw new InvalidRequestError('cobros', 'createWebhookHandler necesita onPaid, onPayment u onSubscription', {
+    throw new InvalidRequestError('latam-payments', 'createWebhookHandler necesita onPaid, onPayment u onSubscription', {
       field: 'onPaid',
     });
   }
