@@ -37,6 +37,7 @@ import type {
   IncomingWebhook,
   Payer,
   Payment,
+  PaymentKind,
   PaymentLink,
   PaymentStatus,
   Subscription,
@@ -119,7 +120,13 @@ function readPayer(raw: unknown): Payer | undefined {
   return Object.keys(payer).length > 0 ? payer : undefined;
 }
 
-function readPayment(data: unknown): Payment {
+/** What a payment is for, and which subscription it belongs to if any. */
+interface PaymentOrigin {
+  kind: PaymentKind;
+  subscriptionId?: string;
+}
+
+function readPayment(data: unknown, origin: PaymentOrigin = { kind: 'payment' }): Payment {
   if (!isObject(data)) throw unexpectedResponse('se esperaba un objeto');
   const id = toText(data.id);
   const value = toNumber(data.transaction_amount);
@@ -130,6 +137,8 @@ function readPayment(data: unknown): Payment {
   return compact({
     id,
     gateway: NAME,
+    kind: origin.kind,
+    subscriptionId: origin.subscriptionId,
     status: readStatus(data),
     amount: { value, currency },
     externalReference: toText(data.external_reference) ?? '',
@@ -189,6 +198,40 @@ function buildPayer(payer: Payer | undefined): JsonObject | undefined {
   return Object.keys(body).length > 0 ? body : undefined;
 }
 
+/**
+ * Rejections Mercado Pago answers in English, with their meaning in Spanish and
+ * the request field they point at. Taken from real answers.
+ */
+const KNOWN_REJECTIONS: { pattern: RegExp; message: (match: RegExpExecArray) => string; field?: string }[] = [
+  {
+    pattern: /Both payer and collector must be real or test users/i,
+    message: () =>
+      'La cuenta del pagador y la del vendedor tienen que ser las dos reales o las dos de prueba',
+    field: 'payerEmail',
+  },
+  {
+    pattern: /Payer is associated with a different site/i,
+    message: () =>
+      'El email del pagador no corresponde a una cuenta de Mercado Pago del mismo país que el vendedor',
+    field: 'payerEmail',
+  },
+  {
+    pattern: /Invalid transition from (\w+) to (\w+)/i,
+    message: (match) => `Mercado Pago no permite pasar una suscripción de "${match[1]}" a "${match[2]}"`,
+    field: 'status',
+  },
+  {
+    pattern: /You cannot authorize a preapproval, only the payer can/i,
+    message: () => 'Solo el pagador puede autorizar la suscripción',
+    field: 'status',
+  },
+  {
+    pattern: /You can ?not modify a cancelled preapproval/i,
+    message: () => 'La suscripción está cancelada y ya no se puede modificar',
+    field: 'status',
+  },
+];
+
 /** Splits `ts=...,v1=...` from the `x-signature` header. */
 function readSignature(header: string | undefined): { ts: string; v1: string } | undefined {
   if (!header) return undefined;
@@ -237,6 +280,15 @@ export function createMercadoPagoGateway(options: MercadoPagoOptions): Gateway {
       return new SubscriptionNotFoundError(NAME, subscriptionId);
     }
     if (httpStatus === 400) {
+      for (const known of KNOWN_REJECTIONS) {
+        const match = known.pattern.exec(message);
+        // The original text is kept at the end, to search for it in Mercado Pago's docs.
+        if (match) {
+          return new InvalidRequestError(NAME, `${known.message(match)} (Mercado Pago: "${message}")`, {
+            field: known.field,
+          });
+        }
+      }
       return new InvalidRequestError(NAME, `Mercado Pago rechazó la solicitud: ${message}`);
     }
     return new GatewayError(NAME, `Error de Mercado Pago: ${message}`, {
@@ -267,6 +319,37 @@ export function createMercadoPagoGateway(options: MercadoPagoOptions): Gateway {
     }
     if (data === undefined) throw unexpectedResponse('el cuerpo no es JSON');
     return data;
+  }
+
+  /**
+   * Works out what a payment is for. A payment that does not come from a checkout
+   * link is either a subscription charge or the card validation Mercado Pago makes
+   * when a subscription is authorised; the two look the same on the payment itself,
+   * so Mercado Pago is asked whether it is a registered charge of a subscription.
+   */
+  async function findOrigin(raw: JsonObject): Promise<PaymentOrigin> {
+    const metadata = isObject(raw.metadata) ? raw.metadata : {};
+    const recurring = toText(metadata.preapproval_id);
+    if (recurring) return { kind: 'subscription_charge', subscriptionId: recurring };
+
+    // Payments made through a payment link carry the order and the checkout they came from.
+    const fromCheckout =
+      (isObject(raw.order) && toText(raw.order.id) !== undefined) || isObject(raw.point_of_interaction);
+    const id = toText(raw.id);
+    if (fromCheckout || !id) return { kind: 'payment' };
+
+    const query = new URLSearchParams({ payment_id: id });
+    const data = await request('GET', `/authorized_payments/search?${query.toString()}`);
+    const results = isObject(data) && Array.isArray(data.results) ? data.results : undefined;
+    if (!results) throw unexpectedResponse('se esperaba una lista de cobros');
+    const charge = results.find(
+      (row): row is JsonObject => isObject(row) && isObject(row.payment) && toText(row.payment.id) === id,
+    );
+    if (charge) return compact({ kind: 'subscription_charge' as const, subscriptionId: toText(charge.preapproval_id) });
+
+    // Not a registered charge. Mercado Pago creates the card validation as an
+    // all-or-nothing payment (`binary_mode`), outside any checkout.
+    return { kind: raw.binary_mode === true ? 'card_validation' : 'payment' };
   }
 
   async function updateSubscription(subscriptionId: string, status: string): Promise<Subscription> {
@@ -336,7 +419,9 @@ export function createMercadoPagoGateway(options: MercadoPagoOptions): Gateway {
       validatePaymentId(NAME, paymentId);
       // Payment ids are numeric; anything else (such as a link id) is not a payment.
       if (!PAYMENT_ID.test(paymentId)) throw new PaymentNotFoundError(NAME, paymentId);
-      return readPayment(await request('GET', `/v1/payments/${paymentId}`, undefined, paymentId));
+      const data = await request('GET', `/v1/payments/${paymentId}`, undefined, paymentId);
+      if (!isObject(data)) throw unexpectedResponse('se esperaba un objeto');
+      return readPayment(data, await findOrigin(data));
     },
 
     async findPaymentByReference(externalReference: string): Promise<Payment | null> {
@@ -356,9 +441,13 @@ export function createMercadoPagoGateway(options: MercadoPagoOptions): Gateway {
       const results = isObject(data) && Array.isArray(data.results) ? data.results : undefined;
       if (!results) throw unexpectedResponse('se esperaba una lista de pagos');
 
-      const payments = results
-        .filter((row) => isObject(row) && toText(row.external_reference) === externalReference)
-        .map(readPayment);
+      const payments: Payment[] = [];
+      for (const row of results) {
+        if (!isObject(row) || toText(row.external_reference) !== externalReference) continue;
+        const origin = await findOrigin(row);
+        // A card validation is not a payment for anything: it never answers this question.
+        if (origin.kind !== 'card_validation') payments.push(readPayment(row, origin));
+      }
       return payments.find((payment) => payment.status === 'paid') ?? payments[0] ?? null;
     },
 
@@ -407,15 +496,18 @@ export function createMercadoPagoGateway(options: MercadoPagoOptions): Gateway {
         // A charge that is only scheduled has no payment yet.
         if (!isObject(charge) || !isObject(charge.payment) || toText(charge.payment.id) === undefined) continue;
         payments.push(
-          readPayment({
-            id: charge.payment.id,
-            status: charge.payment.status,
-            status_detail: charge.payment.status_detail,
-            transaction_amount: charge.transaction_amount,
-            currency_id: charge.currency_id,
-            external_reference: charge.external_reference,
-            date_created: charge.date_created,
-          }),
+          readPayment(
+            {
+              id: charge.payment.id,
+              status: charge.payment.status,
+              status_detail: charge.payment.status_detail,
+              transaction_amount: charge.transaction_amount,
+              currency_id: charge.currency_id,
+              external_reference: charge.external_reference,
+              date_created: charge.date_created,
+            },
+            { kind: 'subscription_charge', subscriptionId: toText(charge.preapproval_id) ?? subscriptionId },
+          ),
         );
       }
       return payments;

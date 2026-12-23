@@ -13,6 +13,7 @@ export type {
   Payer,
   PayerDocument,
   Payment,
+  PaymentKind,
   PaymentLink,
   PaymentStatus,
   Subscription,

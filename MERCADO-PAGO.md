@@ -88,6 +88,12 @@ app.post('/webhooks/payments', webhooks.node); // Express, antes de express.json
 La ruta tiene que ser la misma que cargaste en el paso 3. `onPaid` puede ejecutarse más
 de una vez por el mismo pago: tiene que tolerarlo.
 
+**Sobre la validación de tarjeta.** Cuando alguien autoriza una suscripción, Mercado Pago
+le cobra un monto chico para validar la tarjeta y se lo devuelve a los segundos. Ese
+movimiento llega como un pago aprobado con la referencia de la suscripción, pero no es
+el cobro de la suscripción. La librería lo reconoce y **no llama a `onPaid`** por él. Si
+la suscripción tiene días gratis, no se cobra nada más hasta que termine la prueba.
+
 ## 6. Cobrar
 
 **Pago único:**
@@ -159,8 +165,10 @@ Si el paso 2 falla, mirá "Si algo no funciona", más abajo.
 | **Llegan avisos de cambios de suscripción pero no de los cobros** | Falta activar el evento **Pagos** |
 | **Los avisos llegan y tu app responde 400** | La clave secreta no es la de esa aplicación, o un parser de JSON modificó el cuerpo antes de llegar al manejador |
 | **`InvalidCredentialsError`** | El Access Token está mal copiado, es de prueba, o es de otra cuenta |
-| **Al crear una suscripción: "Payer is associated with a different site"** | `payerEmail` no es el email de una cuenta de Mercado Pago del mismo país |
+| **Al crear una suscripción, el error dice que el email no corresponde a una cuenta del mismo país** | `payerEmail` no es el email de una cuenta de Mercado Pago del país del vendedor. El error trae `field: 'payerEmail'` |
 | **La suscripción quedó `cancelled` apenas se creó** | El primer cobro fue rechazado. Mercado Pago la cancela; hay que crear otra |
+| **Al autorizar una suscripción aparece un pago chico que después se devuelve** | Es la validación de tarjeta de Mercado Pago. No es un cobro; la librería lo marca como `card_validation` y no llama a `onPaid` |
+| **El error dice que el pagador y el vendedor deben ser los dos reales o los dos de prueba** | Estás mezclando una cuenta de prueba con una real. Usá las dos del mismo tipo |
 | **Cada pago llega varias veces** | Normal. Además, si el link lleva `webhookUrl`, Mercado Pago manda copias en un formato viejo que la librería ignora |
 
 El panel de la aplicación tiene un **Panel de monitoreo** con los avisos que Mercado Pago

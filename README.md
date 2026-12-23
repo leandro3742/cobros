@@ -97,6 +97,9 @@ Todas las pasarelas cumplen `Gateway`:
   `currency` es el código ISO 4217 en mayúsculas.
 - **`PaymentStatus`**: `'pending' | 'paid' | 'rejected' | 'expired' | 'cancelled' | 'refunded' | 'disputed'`.
   Solo `'paid'` significa que el dinero se cobró.
+- **`kind`**, en cada pago: `'payment'` (un pago común, como el de un link),
+  `'subscription_charge'` (el cobro de una suscripción; `subscriptionId` dice cuál) o
+  `'card_validation'` (la validación de tarjeta de una suscripción: no es un cobro).
 - **`externalReference`**: el identificador del cobro en tu app (número de orden, id de
   factura). Es la forma de relacionar un pago con tu registro, igual en todas las
   pasarelas. Usá solo letras, números, guiones y guiones bajos, hasta 64 caracteres.
@@ -224,11 +227,21 @@ createWebhookHandler({
 });
 ```
 
+`onPaid` recibe tanto pagos de links como cobros de suscripciones; `payment.kind` y
+`payment.subscriptionId` dicen cuál es. La validación de tarjeta nunca llega a `onPaid`.
+
 Conviene usar las dos cosas: los avisos para enterarte enseguida y la consulta diaria
 como respaldo, porque un aviso puede demorar o perderse.
 
 A tener en cuenta con Mercado Pago:
 
+- **Al autorizar, Mercado Pago valida la tarjeta con un cobro chico que devuelve
+  enseguida** (por ejemplo UYU 15). Llega como un pago aprobado, con la referencia de la
+  suscripción, y a los segundos pasa a devuelto. **No es el cobro de la suscripción.** La
+  librería lo reconoce (`payment.kind === 'card_validation'`) y no llama a `onPaid` ni a
+  `onPayment` por él; tampoco aparece en `listSubscriptionPayments`, `checkSubscription`
+  ni `findPaymentByReference`. Si consultás un pago con `getPayment`, mirá `kind` antes
+  de darlo por cobrado.
 - **`payerEmail` tiene que ser el email de la cuenta de Mercado Pago del pagador.** Si
   no coincide, rechaza la creación.
 - **Si el primer cobro es rechazado, la suscripción queda `cancelled`.** Hay que crear otra.

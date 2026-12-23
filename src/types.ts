@@ -92,11 +92,28 @@ export interface PaymentLink {
   expiresAt?: Date;
 }
 
+/**
+ * What a payment is for.
+ *
+ * - `payment`: a regular payment, such as one made through a payment link.
+ * - `subscription_charge`: a charge of a subscription. `subscriptionId` says which.
+ * - `card_validation`: a small charge the gateway makes to check the payer's card
+ *   when they authorise a subscription, and refunds right away. **It is not a
+ *   payment for anything**: it shows up as `paid` for a moment, carrying the
+ *   subscription's `externalReference`, and then becomes `refunded`. Never grant
+ *   anything because of it.
+ */
+export type PaymentKind = 'payment' | 'subscription_charge' | 'card_validation';
+
 export interface Payment {
   /** The payment's identifier in the gateway. */
   id: string;
   /** Name of the gateway that processed it. */
   gateway: string;
+  /** What the payment is for. Check it before acting on a `paid` status. */
+  kind: PaymentKind;
+  /** The subscription this payment belongs to, when it is a subscription charge. */
+  subscriptionId?: string;
   status: PaymentStatus;
   amount: Money;
   externalReference: string;

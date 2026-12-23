@@ -19,7 +19,28 @@
     "email": "ana@example.com",
     "first_name": "Ana",
     "last_name": "Pereira",
-    "identification": { "type": "CI", "number": "12345672" },
+    "identification": {
+      "type": "CI",
+      "number": "12345672"
+    },
     "type": "customer"
+  },
+  "operation_type": "regular_payment",
+  "binary_mode": false,
+  "metadata": {},
+  "order": {
+    "id": "47198122105",
+    "type": "mercadopago"
+  },
+  "point_of_interaction": {
+    "type": "CHECKOUT",
+    "application_data": {
+      "name": "checkout-off",
+      "version": null
+    },
+    "business_info": {
+      "unit": "online_payments",
+      "sub_unit": "checkout_pro"
+    }
   }
 }

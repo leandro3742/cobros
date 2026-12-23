@@ -237,6 +237,7 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
       return compact({
         id: toText(data.id) ?? paymentId,
         gateway: NAME,
+        kind: 'payment' as const,
         status: readStatus(data),
         amount: readAmount(data),
         externalReference: toText(data.order_id) ?? '',

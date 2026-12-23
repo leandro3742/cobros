@@ -12,9 +12,13 @@ export interface WebhookHandlerOptions {
    */
   gateway: Gateway | ((webhook: IncomingWebhook) => Gateway | Promise<Gateway>);
   /**
-   * Called when a webhook reports a payment that is paid. It can run more than
+   * Called when a webhook reports a payment that is paid: a payment link, or a
+   * charge of a subscription (`payment.kind` tells which). It can run more than
    * once for the same payment, so it must be safe to repeat. If it throws, the
    * gateway is asked to retry later.
+   *
+   * It is not called for the card validation a gateway makes when a subscription
+   * is authorised, even though that shows up as paid for a moment.
    */
   onPaid?: (payment: Payment) => void | Promise<void>;
   /** Called on every payment webhook, whatever the status. Same rules as `onPaid`. */
@@ -115,8 +119,12 @@ export function createWebhookHandler(options: WebhookHandlerOptions): WebhookHan
       const event = await gateway.verifyWebhook(webhook);
       if (event.type === 'payment') {
         const payment = await gateway.getPayment(event.paymentId);
-        await options.onPayment?.(payment);
-        if (payment.status === 'paid') await options.onPaid?.(payment);
+        // The card validation of a subscription looks paid for a moment and is then
+        // refunded. It is reported in the result, but no callback runs for it.
+        if (payment.kind !== 'card_validation') {
+          await options.onPayment?.(payment);
+          if (payment.status === 'paid') await options.onPaid?.(payment);
+        }
         return { status: 200, payment, subscription: null };
       }
       // The subscription is only fetched when someone is listening for it.

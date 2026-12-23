@@ -5,7 +5,7 @@ partir de la documentación de cada proveedor. Este archivo registra qué se com
 además contra la API real, y qué no. **Lo que figura como "sin verificar" puede fallar
 en producción aunque los tests pasen.**
 
-Última actualización: 2026-12-22.
+Última actualización: 2026-12-23.
 
 ## Mercado Pago, variante Preferences (Checkout Pro)
 
@@ -68,6 +68,8 @@ Verificado con una cuenta de prueba de Uruguay, en UYU, con frecuencia diaria y 
 | Segundo cobro, hecho por Mercado Pago al día siguiente, leído con `checkSubscription` | Verificado |
 | `getSubscription` | Verificado |
 | `listSubscriptionPayments`, con cobro aprobado y con cobro rechazado | Verificado |
+| Validación de tarjeta al autorizar: se reconoce como `card_validation` y no cuenta como cobro | Verificado |
+| Cada pago real clasificado bien: link, primer cobro, cobro recurrente, cobro rechazado | Verificado |
 | `checkSubscription` sobre una suscripción activa y pagada, una con el primer cobro rechazado y una cancelada | Verificado |
 | El pago de cada cobro lleva la referencia de la suscripción | Verificado |
 | Pausar y reanudar una suscripción activa | Verificado |
@@ -77,6 +79,14 @@ Verificado con una cuenta de prueba de Uruguay, en UYU, con frecuencia diaria y 
 
 Comportamientos reales que no figuran en la documentación de Mercado Pago:
 
+- **Al autorizar, Mercado Pago valida la tarjeta con un cobro chico que devuelve a los
+  segundos** (UYU 15 en una suscripción de UYU 1.490 con días gratis; devuelto a los 43
+  segundos). Llega por aviso como un pago aprobado con la referencia de la suscripción.
+  En el pago no hay ningún dato que lo distinga del primer cobro real: la librería le
+  pregunta a Mercado Pago si ese pago es un cobro registrado de una suscripción, y si no
+  lo es y tiene la marca de pago "todo o nada" (`binary_mode`), lo trata como validación.
+  Esa regla sale de comparar un pago de validación real contra cobros reales; es una
+  deducción, no algo documentado por Mercado Pago.
 - **Si el primer cobro es rechazado, la suscripción queda `cancelled`** de inmediato.
 - El contador de cobros que informa Mercado Pago (`charged_quantity`) cuenta intentos,
   también los rechazados. Por eso la librería no lo expone; los cobros se leen con
@@ -107,6 +117,8 @@ suscripción, y "Pagos" para el pago de cada cobro.
 | --- | --- | --- |
 | **Aviso del pago de cada cobro** (`onPaid` por cada cobro) | En el segundo cobro (2026-12-22) no llegó, porque el evento "Pagos" estaba apagado. Ya activado, el mismo evento avisó bien un pago único; falta verlo en un cobro de suscripción, el del 2026-12-23 | Bajo. Igual conviene consultar además con `checkSubscription` |
 | **Aviso del cobro programado** (`subscription_authorized_payment`) | Con "Planes y suscripciones" activado, no llegó en el segundo cobro. La librería lo acepta e ignora | Ninguno: el cobro se sigue por el aviso de pago o por consulta |
+| **Validación de tarjeta en otros países o medios de pago** | Solo se vio una, en Uruguay, con tarjeta de crédito | Si en otro caso no trajera la marca `binary_mode`, se informaría como un pago común y `onPaid` se ejecutaría |
+| **Primer cobro real consultado en el mismo instante de crearse** | No se midió si Mercado Pago ya lo lista como cobro registrado en ese instante | Si no lo listara todavía, se tomaría por validación y `onPaid` no correría en ese aviso. `checkSubscription` lo detecta igual |
 | **Cobro recurrente rechazado y sus reintentos** | No se reprodujo. Mercado Pago no documenta cuántos reintentos hace | No se sabe en qué estado queda la suscripción |
 | **Vencimiento por `endAt`, y fecha de inicio `startAt`** | No se probó | Fechas mal interpretadas |
 | **Cambio de monto y de tarjeta** | La librería no lo ofrece todavía | — |

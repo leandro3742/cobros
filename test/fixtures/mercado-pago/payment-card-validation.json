@@ -1,0 +1,33 @@
+{
+  "id": 10000000015,
+  "date_created": "2026-12-23T13:23:44.000-04:00",
+  "date_approved": "2026-12-23T13:23:44.000-04:00",
+  "status": "approved",
+  "status_detail": "accredited",
+  "currency_id": "UYU",
+  "description": "Monthly plan",
+  "live_mode": true,
+  "external_reference": "sub-1042",
+  "transaction_amount": 15,
+  "transaction_amount_refunded": 0,
+  "operation_type": "regular_payment",
+  "binary_mode": true,
+  "captured": true,
+  "metadata": {},
+  "order": {},
+  "point_of_interaction": null,
+  "payment_method_id": "master",
+  "payment_type_id": "credit_card",
+  "installments": 1,
+  "statement_descriptor": "Mercadopago*fake",
+  "notification_url": null,
+  "payer": {
+    "id": "123",
+    "email": "buyer@example.com",
+    "identification": {
+      "type": "CI",
+      "number": "12345672"
+    },
+    "type": null
+  }
+}

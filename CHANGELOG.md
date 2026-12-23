@@ -2,6 +2,24 @@
 
 Este proyecto sigue [versionado semántico](https://semver.org/lang/es/).
 
+## 0.1.3 - 2026-12-23
+
+Correcciones a partir del primer uso en un proyecto real.
+
+- **Corregido: `onPaid` se ejecutaba con la validación de tarjeta de una suscripción.** Al
+  autorizar, Mercado Pago cobra un monto chico y lo devuelve enseguida; ese pago llegaba
+  como aprobado, con la referencia de la suscripción, y se informaba como un cobro. Ahora
+  se reconoce y no ejecuta `onPaid` ni `onPayment`, ni aparece en `findPaymentByReference`.
+- Cada pago trae `kind` (`'payment'`, `'subscription_charge'` o `'card_validation'`) y, si
+  es el cobro de una suscripción, `subscriptionId`.
+- La pasarela simulada registra una validación de tarjeta cuando una suscripción pasa a
+  `active`, para poder testear que la app no la toma por un cobro.
+- Los rechazos conocidos de Mercado Pago se explican en español e indican el campo
+  (`field`), por ejemplo `payerEmail`.
+- Documentada la validación de tarjeta en todas las guías.
+
+Si usás TypeScript y construís objetos `Payment` a mano, ahora tienen que incluir `kind`.
+
 ## 0.1.2 - 2026-12-23
 
 - Publicada en npm con el nombre `latam-payments`: se instala con `npm install latam-payments`. El nombre anterior, `cobros`, no pudo usarse en npm por parecerse a otros paquetes.

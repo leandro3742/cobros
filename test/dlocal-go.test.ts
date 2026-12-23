@@ -231,6 +231,7 @@ describe('dLocal Go: getPayment', () => {
     expect(payment).toEqual({
       id: 'DP-54354',
       gateway: 'dlocal-go',
+      kind: 'payment',
       status: 'paid',
       amount: { value: 500, currency: 'BRL' },
       externalReference: '83778',

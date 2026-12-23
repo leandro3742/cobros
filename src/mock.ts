@@ -69,7 +69,14 @@ export interface MockGateway extends Gateway {
   failNextCall(error: Error): void;
   /** A copy of every payment created, in order. */
   payments(): Payment[];
-  /** Changes a subscription's status, as if the payer had authorised it, etc. */
+  /**
+   * Changes a subscription's status, as if the payer had authorised it, etc.
+   *
+   * Moving a `pending` subscription to `active` also records the card validation
+   * a real gateway makes at that moment: a small payment of kind
+   * `card_validation`, `paid`, with the subscription's reference. Find it with
+   * `payments()` to test that your app does not treat it as a charge.
+   */
   setSubscriptionStatus(subscriptionId: string, status: SubscriptionStatus): Subscription;
   /** A copy of every subscription created, in order. */
   subscriptions(): Subscription[];
@@ -144,6 +151,7 @@ export function createMockGateway(options: MockGatewayOptions = {}): MockGateway
       const payment: Payment = {
         id: `MOCK-${sequence}`,
         gateway: NAME,
+        kind: 'payment',
         status: 'pending',
         amount: { ...request.amount },
         externalReference: request.externalReference,
@@ -171,7 +179,10 @@ export function createMockGateway(options: MockGatewayOptions = {}): MockGateway
     async findPaymentByReference(externalReference: string): Promise<Payment | null> {
       failIfRequested();
       for (const payment of store.values()) {
-        if (payment.externalReference === externalReference) return copy(payment);
+        // A card validation is not a payment for anything: it never answers this question.
+        if (payment.externalReference === externalReference && payment.kind !== 'card_validation') {
+          return copy(payment);
+        }
       }
       return null;
     },
@@ -297,6 +308,8 @@ export function createMockGateway(options: MockGatewayOptions = {}): MockGateway
       const payment: Payment = {
         id: `MOCK-${sequence}`,
         gateway: NAME,
+        kind: 'subscription_charge',
+        subscriptionId,
         status,
         amount: { ...subscription.amount },
         externalReference: subscription.externalReference,
@@ -330,8 +343,23 @@ export function createMockGateway(options: MockGatewayOptions = {}): MockGateway
           field: 'status',
         });
       }
+      const authorised = subscription.status === 'pending' && status === 'active';
       subscription.status = status;
       if (status !== 'pending') delete subscription.url;
+      if (authorised) {
+        sequence += 1;
+        const validation: Payment = {
+          id: `MOCK-${sequence}`,
+          gateway: NAME,
+          kind: 'card_validation',
+          status: 'paid',
+          amount: { value: Math.min(15, subscription.amount.value), currency: subscription.amount.currency },
+          externalReference: subscription.externalReference,
+          createdAt: new Date(),
+          paidAt: new Date(),
+        };
+        store.set(validation.id, validation);
+      }
       return structuredClone(subscription);
     },
 

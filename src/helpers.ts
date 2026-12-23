@@ -40,7 +40,8 @@ export function createGateway(config: GatewayConfig): Gateway {
 /**
  * Handles a webhook end to end: verifies the signature and fetches the payment
  * from the gateway. Returns the payment with its current status, or `null`
- * when the webhook is authentic but not about a payment.
+ * when the webhook is authentic but not about a payment to act on. That includes
+ * the card validation a gateway makes when a subscription is authorised.
  *
  * Rejects with `InvalidWebhookError` if the webhook does not come from the gateway.
  * Prefer `createWebhookHandler`, which also takes care of the HTTP response.
@@ -48,7 +49,8 @@ export function createGateway(config: GatewayConfig): Gateway {
 export async function handleWebhook(gateway: Gateway, webhook: IncomingWebhook): Promise<Payment | null> {
   const event = await gateway.verifyWebhook(webhook);
   if (event.type !== 'payment') return null;
-  return gateway.getPayment(event.paymentId);
+  const payment = await gateway.getPayment(event.paymentId);
+  return payment.kind === 'card_validation' ? null : payment;
 }
 
 export interface SubscriptionCheck {

@@ -226,6 +226,7 @@ describe('Mercado Pago: getPayment', () => {
     expect(payment).toEqual({
       id: '20359978',
       gateway: 'mercado-pago',
+      kind: 'payment',
       status: 'paid',
       amount: { value: 1500.5, currency: 'UYU' },
       externalReference: 'orden-1042',

@@ -220,6 +220,8 @@ describe('Mercado Pago: listSubscriptionPayments', () => {
       {
         id: '10000000001',
         gateway: 'mercado-pago',
+        kind: 'subscription_charge',
+        subscriptionId: SUBSCRIPTION_ID,
         status: 'paid',
         amount: { value: 990, currency: 'UYU' },
         externalReference: 'sub-1042',
@@ -228,6 +230,8 @@ describe('Mercado Pago: listSubscriptionPayments', () => {
       {
         id: '10000000002',
         gateway: 'mercado-pago',
+        kind: 'subscription_charge',
+        subscriptionId: SUBSCRIPTION_ID,
         status: 'rejected',
         amount: { value: 990, currency: 'UYU' },
         externalReference: 'sub-1042',

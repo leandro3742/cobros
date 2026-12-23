@@ -206,13 +206,37 @@ logged in as the test seller. If no webhook arrives, check this first.
 Rules:
 
 1. Store `subscription.id` when creating it; searching by reference is not reliable.
-2. On Mercado Pago, if the first charge is rejected the subscription becomes
+2. **The card validation is not a charge.** When the payer authorises, Mercado Pago
+   charges a small amount (e.g. UYU 15) to check the card and refunds it seconds
+   later. It arrives as an approved payment carrying the subscription's
+   `externalReference`. The library flags it as `payment.kind === 'card_validation'`
+   and does not run `onPaid` / `onPayment` for it, nor return it from
+   `listSubscriptionPayments`, `checkSubscription` or `findPaymentByReference`.
+   If the app calls `getPayment` itself, it must check `kind` before treating a
+   `paid` status as money collected.
+3. On Mercado Pago, if the first charge is rejected the subscription becomes
    `'cancelled'`. Create a new one; a cancelled subscription cannot be resumed.
-3. A `'pending'` subscription can be cancelled but not paused.
-4. Never grant access because the payer came back to `backUrl`. Call `checkSubscription`.
+4. A `'pending'` subscription can be cancelled but not paused.
+5. Never grant access because the payer came back to `backUrl`. Call `checkSubscription`.
+6. With a free trial, nothing is charged at authorisation (only the card
+   validation). `checkSubscription` answers `active: true, paid: false` until the
+   first real charge.
 
 In tests: `createMockGateway()` plus `setSubscriptionStatus(id, 'active')`,
-`chargeSubscription(id)` and `buildSubscriptionWebhook(id)`.
+`chargeSubscription(id)` and `buildSubscriptionWebhook(id)`. Authorising a
+subscription in the mock also records a `card_validation` payment (find it in
+`gateway.payments()`), so a test can deliver its webhook and assert the app did
+not grant anything.
+
+## Payment kinds
+
+Every `Payment` has a `kind`:
+
+| `kind` | What it is | `onPaid` runs? |
+| --- | --- | --- |
+| `'payment'` | A regular payment, e.g. through a payment link | yes, when paid |
+| `'subscription_charge'` | A charge of a subscription; `subscriptionId` says which | yes, when paid |
+| `'card_validation'` | The card check made when a subscription is authorised. Not a payment for anything | never |
 
 ## Payment statuses
 
