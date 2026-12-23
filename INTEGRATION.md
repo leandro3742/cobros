@@ -12,11 +12,8 @@ of it. If you find yourself writing any of that, stop and use the library call.
 ## 1. Install
 
 ```bash
-npm install github:leandro3742/cobros#v0.1.0
+npm install cobros
 ```
-
-It is installed from its GitHub repository, not from the npm registry. The import
-name is `cobros`.
 
 Node 18+. Works with `import` and `require`. Types are included.
 

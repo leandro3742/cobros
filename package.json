@@ -1,6 +1,6 @@
 {
   "name": "cobros",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Librería de cobros con una interfaz común para pasarelas de pago: Mercado Pago, dLocal Go y una pasarela simulada para tests.",
   "keywords": [
     "pagos",

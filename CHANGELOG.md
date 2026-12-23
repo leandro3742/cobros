@@ -2,9 +2,15 @@
 
 Este proyecto sigue [versionado semántico](https://semver.org/lang/es/).
 
+## 0.1.1 - 2026-12-22
+
+- Publicada en npm: se instala con `npm install cobros`.
+- El paquete ya no incluye mapas de depuración, y pesa menos de la mitad.
+- Licencia MIT y `SECURITY.md`.
+
 ## 0.1.0 - 2026-12-22
 
-Primera versión. Se instala desde el repositorio; no está publicada en npm. Licencia MIT.
+Primera versión. Se instalaba desde el repositorio.
 
 - Interfaz común `Gateway`: `createPaymentLink`, `getPayment`, `findPaymentByReference`, `verifyWebhook` y `getExchangeRate`.
 - Tipos propios de monto, moneda, estado del pago, referencia externa y pagador.
