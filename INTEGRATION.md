@@ -154,7 +154,7 @@ const subscription = await gateway.createSubscription({
   backUrl: 'https://app.example/account',      // https
   country: 'UY',                               // needed by dlocal-go (unless currency is USD)
   webhookUrl: 'https://app.example/webhooks/payments', // needed by dlocal-go to send webhooks
-  trial: { value: 7, unit: 'days' },           // optional; dlocal-go takes it in days only
+  trial: { value: 7, unit: 'days' },           // optional; mercado-pago only (dlocal-go rejects it)
 });
 // Store subscription.id, then redirect the payer to subscription.url to authorise it.
 ```
@@ -226,7 +226,11 @@ Rules:
 7. `dlocal-go` cannot pause or resume (`UnsupportedOperationError`) and sends
    no webhook for status changes: `onSubscription` never runs there. Its charge
    webhooks do run `onPaid`. Rely on `checkSubscription` for the status.
-8. With a free trial, nothing is charged at authorisation (only the card
+8. `dlocal-go` has no free trial: it charges the full amount on subscribing, so
+   the library rejects `trial` there (`InvalidRequestError`, `field: 'trial'`).
+9. On `dlocal-go` a rejected card leaves things `'pending'`, not `'rejected'`:
+   the payer can retry on the same link. Only `'paid'` means money collected.
+10. With a free trial, nothing is charged at authorisation (only the card
    validation). `checkSubscription` answers `active: true, paid: false` until the
    first real charge.
 

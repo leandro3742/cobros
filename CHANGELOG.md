@@ -2,6 +2,16 @@
 
 Este proyecto sigue [versionado semántico](https://semver.org/lang/es/).
 
+## 0.1.6 - 2026-12-24
+
+Correcciones tras probar rechazos y prueba gratis en dLocal Go.
+
+- **dLocal Go ya no acepta `trial`.** Su API recibe el período de prueba pero no lo aplica:
+  cobra el monto completo al suscribirse. Ofrecerlo habría cobrado a quien se le prometieron
+  días gratis.
+- **Corregido: fallaba al leer el cobro de una suscripción cuya tarjeta fue rechazada.** Ese
+  intento llega sin monto ni referencia; ahora se completan desde el plan.
+
 ## 0.1.5 - 2026-12-24
 
 - **Suscripciones en dLocal Go**, con el mismo código que en Mercado Pago:

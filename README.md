@@ -242,7 +242,11 @@ A tener en cuenta con dLocal Go:
   `resumeSubscription` rechazan con `UnsupportedOperationError`.
 - **Hay que pasar `country`** (salvo que cobres en USD) **y `webhookUrl`**: dLocal Go solo
   avisa si la suscripción lleva su URL.
-- El período de prueba gratis va en días. No admite `startAt` ni `endAt`.
+- **No admite período de prueba gratis.** dLocal Go acepta el dato pero cobra el monto
+  completo al suscribirse, así que la librería rechaza `trial`. Tampoco admite `startAt`
+  ni `endAt`.
+- Si la tarjeta es rechazada al suscribirse, la suscripción queda `pending` y el pagador
+  puede reintentar en el mismo link.
 - Los avisos llegan por cada cobro, a `onPaid`. No hay aviso de cambios de estado, así
   que `onSubscription` no se ejecuta: usá `checkSubscription`.
 - Por dentro, dLocal Go trabaja con planes: la librería crea un plan por suscripción, y
@@ -311,6 +315,8 @@ MP_ACCESS_TOKEN=... node examples/try-mercado-pago.mjs 100 UYU
 
 - Verificada contra su ambiente de pruebas: links, consulta, avisos firmados y cotizaciones.
 - Las cuentas de pruebas y de producción son independientes y tienen claves distintas.
+- **Un pago con tarjeta rechazada no queda `rejected`: sigue `pending`**, porque el
+  pagador puede reintentar con otra tarjeta hasta que venza el link.
 - Los avisos solo llegan si pasaste `webhookUrl` al crear el link. dLocal Go reintenta cada
   10 minutos, hasta 30 días, los avisos que no reciben un 200.
 - `getExchangeRate` usa las cotizaciones contra el dólar que publica dLocal Go; entre dos

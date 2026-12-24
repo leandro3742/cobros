@@ -107,19 +107,27 @@ describe('dLocal Go: createSubscription', () => {
     expect(Object.fromEntries(link.searchParams)).toEqual({ external_id: 'sub-1042', email: 'buyer@example.com' });
   });
 
-  it('sends a free trial in days and a daily interval', async () => {
+  it('sends a daily interval', async () => {
     const { gateway, calls } = gatewayWith({ 'POST /v1/subscription/plan': { body: plan } });
-    await gateway.createSubscription({
-      ...request,
-      interval: { value: 15, unit: 'days' },
-      trial: { value: 7, unit: 'days' },
-    });
-    expect(calls[0]?.body).toMatchObject({ frequency_type: 'DAILY', frequency_value: 15, free_trial_days: 7 });
+    await gateway.createSubscription({ ...request, interval: { value: 15, unit: 'days' } });
+    expect(calls[0]?.body).toMatchObject({ frequency_type: 'DAILY', frequency_value: 15 });
+    expect(calls[0]?.body.free_trial_days).toBeUndefined();
+  });
+
+  it('refuses a free trial: dLocal Go charges in full on subscribing even when the plan has one', async () => {
+    // Seen on the sandbox: a plan with free_trial_days 7 charged the whole amount at once.
+    const { gateway, calls } = gatewayWith({ 'POST /v1/subscription/plan': { body: plan } });
+    for (const trial of [{ value: 7, unit: 'days' as const }, { value: 1, unit: 'months' as const }]) {
+      const error = await gateway.createSubscription({ ...request, trial }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(InvalidRequestError);
+      expect(error).toMatchObject({ field: 'trial' });
+      expect((error as Error).message).toMatch(/cobra el monto completo al suscribirse/);
+    }
+    expect(calls).toHaveLength(0);
   });
 
   it.each([
     ['no country with a currency other than USD', { country: undefined }, 'country'],
-    ['a free trial in months', { trial: { value: 1, unit: 'months' as const } }, 'trial'],
     ['a start date', { startAt: new Date('2027-01-01') }, 'startAt'],
     ['an end date', { endAt: new Date('2028-01-01') }, 'endAt'],
     ['a webhook URL that is not https', { webhookUrl: 'http://example.com/hooks' }, 'webhookUrl'],
@@ -268,6 +276,42 @@ describe('dLocal Go: the charges of a subscription', () => {
     const [payment] = await gateway.listSubscriptionPayments(PLAN_ID);
     expect(payment?.status).toBe(ours);
     expect(payment?.paidAt !== undefined).toBe(ours === 'paid');
+  });
+
+  it('reads an attempt whose card was rejected: no amount nor reference on it, so both come from the plan', async () => {
+    // The real answer for a subscription whose first charge was rejected.
+    const attempt = {
+      id: 80670,
+      status: 'PENDING',
+      order_id: execution.order_id,
+      merchant_checkout_id: 310138,
+      currency: 'UYU',
+      created_at: '2026-12-24T20:35:15',
+      updated_at: '2026-12-24T20:35:15',
+      subscription: { id: subscription.id, status: 'CREATED', active: false, plan },
+    };
+    const { gateway } = gatewayWith({ [`GET ${EXECUTION}`]: { body: attempt } });
+    const payment = await gateway.getPayment(CHARGE_ID);
+    expect(payment).toMatchObject({
+      kind: 'subscription_charge',
+      subscriptionId: PLAN_ID,
+      status: 'pending',
+      amount: { value: 990, currency: 'UYU' },
+      externalReference: 'sub-1042',
+    });
+    expect(payment.paidAt).toBeUndefined();
+  });
+
+  it('accepts the webhook of a rejected attempt without running onPaid', async () => {
+    const attempt = { status: 'PENDING', order_id: execution.order_id, currency: 'UYU', subscription: { id: subscription.id, plan } };
+    const { gateway } = gatewayWith({ [`GET ${EXECUTION}`]: { body: attempt } });
+    // That webhook comes without the reference.
+    const body = JSON.stringify({ invoiceId: execution.order_id, mid: 1, subscriptionId: subscription.id });
+    const onPaid = vi.fn();
+    const result = await createWebhookHandler({ gateway, onPaid }).handle({ body, headers: { authorization: sign(body) } });
+    expect(result.status).toBe(200);
+    expect(result.payment).toMatchObject({ status: 'pending', externalReference: 'sub-1042' });
+    expect(onPaid).not.toHaveBeenCalled();
   });
 
   it('reads a single charge by its payment id, which is not a regular payment in dLocal Go', async () => {

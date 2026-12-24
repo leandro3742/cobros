@@ -241,22 +241,29 @@ function readInterval(plan: JsonObject): BillingInterval | undefined {
   return undefined;
 }
 
-function readExecution(execution: JsonObject, dlocalSubscriptionId: string, planId: string | undefined): Payment {
+/**
+ * Reads a charge of a subscription. An attempt that has not been collected (for
+ * example, the card was rejected) comes without the amount and without the app's
+ * reference, so both fall back to the plan.
+ */
+function readExecution(execution: JsonObject, dlocalSubscriptionId: string, plan: unknown): Payment {
+  const planData = isObject(plan) ? plan : {};
   const orderId = toText(execution.order_id);
   const status = typeof execution.status === 'string' ? EXECUTION_STATUSES[execution.status] : undefined;
-  const value = toNumber(execution.amount_paid);
-  const currency = execution.currency ?? execution.checkout_currency;
+  const value = toNumber(execution.amount_paid) ?? toNumber(planData.amount);
+  const currency = execution.currency ?? execution.checkout_currency ?? planData.currency;
   if (!orderId || !status || value === undefined || typeof currency !== 'string') {
     throw unexpectedResponse('faltan datos del cobro de la suscripción o su estado es desconocido');
   }
+  const referenceInPlan = REFERENCE_IN_DESCRIPTION.exec(toText(planData.description) ?? '')?.[1];
   return compact({
     id: `${orderId}:${dlocalSubscriptionId}`,
     gateway: NAME,
     kind: 'subscription_charge' as const,
-    subscriptionId: planId,
+    subscriptionId: toText(planData.id),
     status,
     amount: { value, currency },
-    externalReference: toText(execution.external_id) ?? '',
+    externalReference: toText(execution.external_id) ?? referenceInPlan ?? '',
     createdAt: readDate(execution.created_at),
     paidAt: status === 'paid' ? readDate(execution.updated_at) : undefined,
   });
@@ -405,8 +412,7 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
         const found = await request('GET', path, undefined, paymentId);
         if (!isObject(found)) throw unexpectedResponse('se esperaba un objeto');
         const embedded = isObject(found.subscription) ? found.subscription : {};
-        const planId = isObject(embedded.plan) ? toText(embedded.plan.id) : undefined;
-        return readExecution(found, dlocalSubscriptionId, planId);
+        return readExecution(found, dlocalSubscriptionId, embedded.plan);
       }
       const data = await request('GET', `/v1/payments/${encodeURIComponent(paymentId)}`, undefined, paymentId);
       if (!isObject(data)) throw unexpectedResponse('se esperaba un objeto');
@@ -439,10 +445,15 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
           field: 'country',
         });
       }
-      if (trial && trial.unit !== 'days') {
-        throw new InvalidRequestError(NAME, 'En dLocal Go el período de prueba gratis se indica en días', {
-          field: 'trial',
-        });
+      // dLocal Go accepts a free trial on the plan but does not apply it: it charges the
+      // full amount when the payer subscribes. Offering it would charge people who were
+      // told they had free days, so it is refused.
+      if (trial) {
+        throw new InvalidRequestError(
+          NAME,
+          'dLocal Go no aplica el período de prueba gratis: cobra el monto completo al suscribirse',
+          { field: 'trial' },
+        );
       }
       for (const field of ['startAt', 'endAt'] as const) {
         if (subscriptionRequest[field] !== undefined) {
@@ -462,7 +473,6 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
           amount: amount.value,
           frequency_type: FREQUENCY_TYPES[interval.unit],
           frequency_value: interval.value,
-          free_trial_days: trial?.value,
           notification_url: subscriptionRequest.webhookUrl,
           success_url: subscriptionRequest.backUrl,
           back_url: subscriptionRequest.backUrl,
@@ -492,14 +502,14 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
     resumeSubscription: unsupportedPause('resumeSubscription'),
 
     async listSubscriptionPayments(subscriptionId: string): Promise<Payment[]> {
-      const { subscription } = await loadSubscription(subscriptionId);
+      const { plan, subscription } = await loadSubscription(subscriptionId);
       const dlocalSubscriptionId = subscription ? toText(subscription.id) : undefined;
       if (!dlocalSubscriptionId) return []; // nobody subscribed yet
       const path = `/v1/subscription/plan/${subscriptionId}/subscription/${dlocalSubscriptionId}/execution/all?page=1&page_size=100`;
       const data = await request('GET', path, undefined, undefined, subscriptionId);
       const executions = isObject(data) && Array.isArray(data.data) ? data.data : undefined;
       if (!executions) throw unexpectedResponse('se esperaba una lista de cobros');
-      return executions.filter(isObject).map((execution) => readExecution(execution, dlocalSubscriptionId, subscriptionId));
+      return executions.filter(isObject).map((execution) => readExecution(execution, dlocalSubscriptionId, plan));
     },
 
     async verifyWebhook(webhook: IncomingWebhook): Promise<WebhookEvent> {

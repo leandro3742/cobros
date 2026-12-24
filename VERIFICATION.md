@@ -177,7 +177,9 @@ Verificado contra el ambiente de pruebas (sandbox), en Uruguay y en UYU.
 | Suscripción: crearla, que el pagador se suscriba y pase a `active` | Verificado |
 | Suscripción: primer cobro, leído con `listSubscriptionPayments`, `getPayment` y `checkSubscription` | Verificado |
 | Suscripción: aviso firmado de un cobro, que ejecuta `onPaid` con la referencia | Verificado |
-| Suscripción: cancelarla, y crearla con período de prueba gratis | Verificado |
+| Suscripción: cancelarla | Verificado |
+| Suscripción con tarjeta rechazada: queda `pending`, su aviso no ejecuta `onPaid` | Verificado |
+| Pago único con tarjeta rechazada: queda `pending`, no ejecuta `onPaid` | Verificado |
 
 Cómo encajan las suscripciones de dLocal Go, que funcionan distinto a las de Mercado Pago:
 
@@ -190,7 +192,14 @@ Cómo encajan las suscripciones de dLocal Go, que funcionan distinto a las de Me
   en la librería une el id del cobro y el de la suscripción de dLocal Go.
 - El aviso de una suscripción trae `invoiceId`, `subscriptionId` y `externalId`, y usa la
   misma firma que los pagos. Nada de esto está en su documentación.
-- El período de prueba gratis (`free_trial_days`) funciona aunque no esté documentado.
+- **El período de prueba gratis no funciona.** dLocal Go acepta `free_trial_days` al
+  crear el plan y lo guarda, pero al suscribirse cobró el monto completo (UYU 1.490 en un
+  plan con 7 días gratis) y agendó el siguiente cobro a un mes. Por eso la librería
+  rechaza `trial` en dLocal Go.
+- **Una tarjeta rechazada no deja nada en estado rechazado.** Un pago único sigue
+  `PENDING` con el detalle `PAYMENT_FAILED`, y el pagador puede reintentar. En una
+  suscripción, el intento queda `PENDING`, sin monto ni referencia, y la suscripción sin
+  confirmar; la librería completa esos datos desde el plan.
 - No existe pausar ni reanudar.
 
 Comportamientos reales que no figuran con claridad en su documentación:
@@ -205,12 +214,11 @@ Comportamientos reales que no figuran con claridad en su documentación:
 
 | Qué | Por qué no se probó | Riesgo si falla |
 | --- | --- | --- |
-| **Pago rechazado, cancelado y vencido** | No se reprodujeron | Un estado podría informarse mal |
+| **Pago cancelado, vencido, o rechazado en forma definitiva** | Con tarjeta rechazada el pago siguió pendiente; no se vio ninguno pasar a `REJECTED`, `CANCELLED` o `EXPIRED` | Un estado final podría informarse mal |
 | **Reembolso** | No se probó. Su aviso tiene la misma forma que el de un pago | Un pago devuelto podría seguir figurando `paid`: dLocal Go no tiene un estado "devuelto" en el pago |
 | **Medios en efectivo o transferencia** (`pending`) | Solo se pagó con tarjeta | Estado pendiente sin comprobar |
 | **Otros países y monedas** | Solo Uruguay en UYU | Documentos y montos distintos |
 | **Producción** | Solo sandbox | Diferencias entre ambientes |
 | **Segundo cobro de una suscripción y su aviso** | Hay que esperar al período siguiente | Los cobros recurrentes podrían informarse distinto que el primero |
-| **Cobro de suscripción rechazado** | No se reprodujo. dLocal Go no documenta reintentos | No se sabe en qué estado queda la suscripción |
-| **Qué se cobra al suscribirse con prueba gratis** | Se creó el plan con prueba gratis, pero nadie se suscribió a ese | Podría haber una validación de tarjeta, como en Mercado Pago |
+| **Cobro recurrente rechazado** (el segundo o posterior) | Solo se probó el rechazo al suscribirse. dLocal Go no documenta reintentos | No se sabe en qué estado queda una suscripción ya activa |
 | **Aviso al cancelar una suscripción** | No se observó ninguno | La librería acepta e ignora los avisos de suscripción que no son de un cobro |
