@@ -1,0 +1,21 @@
+{
+  "id": 10834,
+  "merchant_id": 1,
+  "name": "Monthly plan",
+  "description": "Monthly plan · sub-1042",
+  "country": "UY",
+  "currency": "UYU",
+  "amount": 990,
+  "frequency_type": "MONTHLY",
+  "frequency_value": 1,
+  "active": true,
+  "free_trial_days": 0,
+  "plan_token": "1lcWi91mbESSI53YPIfh8aZnmAmcB2bH",
+  "created_at": "2026-12-24T20:08:13.682651274",
+  "updated_at": "2026-12-24T20:08:13.682653034",
+  "notification_url": "https://example.com/webhooks/dlocal-go",
+  "subscribe_url": "https://checkout-sbx.dlocalgo.com/validate/subscription/1lcWi91mbESSI53YPIfh8aZnmAmcB2bH",
+  "back_url": "https://example.com/back",
+  "success_url": "https://example.com/back",
+  "error_url": "https://example.com/back"
+}

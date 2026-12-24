@@ -174,6 +174,24 @@ Verificado contra el ambiente de pruebas (sandbox), en Uruguay y en UYU.
 | Aviso firmado: se acepta, y se rechaza si se altera o se reformatea el cuerpo | Verificado |
 | `getExchangeRate` en sandbox | Verificado |
 | Errores: credenciales inválidas, pago inexistente, referencia repetida, monto mínimo | Verificado |
+| Suscripción: crearla, que el pagador se suscriba y pase a `active` | Verificado |
+| Suscripción: primer cobro, leído con `listSubscriptionPayments`, `getPayment` y `checkSubscription` | Verificado |
+| Suscripción: aviso firmado de un cobro, que ejecuta `onPaid` con la referencia | Verificado |
+| Suscripción: cancelarla, y crearla con período de prueba gratis | Verificado |
+
+Cómo encajan las suscripciones de dLocal Go, que funcionan distinto a las de Mercado Pago:
+
+- En dLocal Go una suscripción nace cuando alguien paga el link de un **plan**; no se
+  puede crear por API para un pagador. La librería crea un plan por suscripción, y el
+  `id` de la suscripción es el del plan.
+- El plan no tiene un campo para la referencia de la app. La librería la guarda al final
+  de la descripción del plan y la manda en el link, así cada cobro la trae de vuelta.
+- Cada cobro ("ejecución") no es un pago común: no se puede consultar como pago. Su id
+  en la librería une el id del cobro y el de la suscripción de dLocal Go.
+- El aviso de una suscripción trae `invoiceId`, `subscriptionId` y `externalId`, y usa la
+  misma firma que los pagos. Nada de esto está en su documentación.
+- El período de prueba gratis (`free_trial_days`) funciona aunque no esté documentado.
+- No existe pausar ni reanudar.
 
 Comportamientos reales que no figuran con claridad en su documentación:
 
@@ -192,4 +210,7 @@ Comportamientos reales que no figuran con claridad en su documentación:
 | **Medios en efectivo o transferencia** (`pending`) | Solo se pagó con tarjeta | Estado pendiente sin comprobar |
 | **Otros países y monedas** | Solo Uruguay en UYU | Documentos y montos distintos |
 | **Producción** | Solo sandbox | Diferencias entre ambientes |
-| **Suscripciones** | La librería no las ofrece para dLocal Go | — |
+| **Segundo cobro de una suscripción y su aviso** | Hay que esperar al período siguiente | Los cobros recurrentes podrían informarse distinto que el primero |
+| **Cobro de suscripción rechazado** | No se reprodujo. dLocal Go no documenta reintentos | No se sabe en qué estado queda la suscripción |
+| **Qué se cobra al suscribirse con prueba gratis** | Se creó el plan con prueba gratis, pero nadie se suscribió a ese | Podría haber una validación de tarjeta, como en Mercado Pago |
+| **Aviso al cancelar una suscripción** | No se observó ninguno | La librería acepta e ignora los avisos de suscripción que no son de un cobro |

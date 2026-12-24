@@ -5,6 +5,7 @@ import {
   InvalidWebhookError,
   PaymentNotFoundError,
   PaymentsError,
+  SubscriptionNotFoundError,
   UnsupportedOperationError,
 } from './errors';
 import type { Gateway } from './gateway';
@@ -25,9 +26,13 @@ import {
   validateExchangeRateRequest,
   validateLinkRequest,
   validatePaymentId,
+  validateSubscriptionId,
+  validateSubscriptionRequest,
 } from './internal';
 import type {
+  BillingInterval,
   CreatePaymentLinkRequest,
+  CreateSubscriptionRequest,
   ExchangeRate,
   ExchangeRateRequest,
   IncomingWebhook,
@@ -36,6 +41,7 @@ import type {
   Payment,
   PaymentLink,
   PaymentStatus,
+  Subscription,
   WebhookEvent,
 } from './types';
 
@@ -145,11 +151,115 @@ function buildPayer(payer: Payer | undefined): JsonObject | undefined {
   return Object.keys(body).length > 0 ? body : undefined;
 }
 
-/** Subscriptions are not implemented for dLocal Go. */
-function unsupportedSubscriptions(operation: string) {
+/** dLocal Go has no way to pause a subscription: it can only be cancelled. */
+function unsupportedPause(operation: string) {
   return async (): Promise<never> => {
-    throw new UnsupportedOperationError(NAME, operation, 'suscripciones');
+    throw new UnsupportedOperationError(NAME, operation, 'pausar ni reanudar suscripciones; solo cancelarlas');
   };
+}
+
+const PLAN_ID = /^\d+$/;
+
+/**
+ * Builds a subscription from its plan and, when a payer already subscribed, from
+ * the dLocal Go subscription made from that plan.
+ */
+function readSubscription(
+  planData: unknown,
+  subscription: JsonObject | undefined,
+  atCreation?: { externalReference: string; payerEmail: string },
+): Subscription {
+  if (!isObject(planData)) throw unexpectedResponse('se esperaba un objeto');
+  const id = toText(planData.id);
+  const value = toNumber(planData.amount);
+  const currency = planData.currency;
+  const interval = readInterval(planData);
+  if (!id || value === undefined || typeof currency !== 'string' || !interval) {
+    throw unexpectedResponse('faltan datos del plan de la suscripción');
+  }
+  const stored = toText(planData.description) ?? '';
+  const reference = atCreation?.externalReference ?? REFERENCE_IN_DESCRIPTION.exec(stored)?.[1] ?? '';
+
+  let status: Subscription['status'];
+  if (planData.active === false) status = 'cancelled';
+  else if (!subscription || subscription.status === 'CREATED') status = 'pending';
+  else if (subscription.active === false) status = 'cancelled';
+  else if (subscription.status === 'CONFIRMED') status = 'active';
+  else throw unexpectedResponse('estado de suscripción desconocido');
+
+  // The reference rides on the link so that every charge carries it back.
+  let url: string | undefined;
+  const subscribeUrl = toText(planData.subscribe_url);
+  if (status === 'pending' && subscribeUrl) {
+    const link = new URL(subscribeUrl);
+    if (reference) link.searchParams.set('external_id', reference);
+    if (atCreation?.payerEmail) link.searchParams.set('email', atCreation.payerEmail);
+    url = link.toString();
+  }
+  return compact({
+    id,
+    gateway: NAME,
+    status,
+    amount: { value, currency },
+    interval,
+    externalReference: reference,
+    description: toText(planData.name),
+    url,
+    nextPaymentAt: status === 'active' ? readDate(subscription?.scheduled_date) : undefined,
+    createdAt: readDate(planData.created_at),
+  });
+}
+
+const EXECUTION_STATUSES: Record<string, PaymentStatus> = {
+  COMPLETED: 'paid',
+  PENDING: 'pending',
+  DECLINED: 'rejected',
+};
+
+const FREQUENCY_TYPES = { days: 'DAILY', months: 'MONTHLY' } as const;
+
+/**
+ * Each charge of a subscription (an "execution") is not a regular payment in
+ * dLocal Go: it is fetched through the subscription. Its payment id here joins
+ * the two ids it takes to fetch it: `<execution id>:<dLocal Go subscription id>`.
+ */
+const EXECUTION_PAYMENT_ID = /^(ST-[A-Za-z0-9_-]+):(\d+)$/;
+
+/**
+ * A plan keeps no field for the app's reference, so it travels at the end of the
+ * plan's description, after this separator, to read it back later.
+ */
+const REFERENCE_SEPARATOR = ' · ';
+const REFERENCE_IN_DESCRIPTION = / · ([A-Za-z0-9_-]{1,64})$/;
+
+function readInterval(plan: JsonObject): BillingInterval | undefined {
+  const value = toNumber(plan.frequency_value) ?? 1;
+  if (plan.frequency_type === 'DAILY') return { value, unit: 'days' };
+  if (plan.frequency_type === 'WEEKLY') return { value: value * 7, unit: 'days' };
+  if (plan.frequency_type === 'MONTHLY') return { value, unit: 'months' };
+  if (plan.frequency_type === 'YEARLY') return { value: value * 12, unit: 'months' };
+  return undefined;
+}
+
+function readExecution(execution: JsonObject, dlocalSubscriptionId: string, planId: string | undefined): Payment {
+  const orderId = toText(execution.order_id);
+  const status = typeof execution.status === 'string' ? EXECUTION_STATUSES[execution.status] : undefined;
+  const value = toNumber(execution.amount_paid);
+  const currency = execution.currency ?? execution.checkout_currency;
+  if (!orderId || !status || value === undefined || typeof currency !== 'string') {
+    throw unexpectedResponse('faltan datos del cobro de la suscripción o su estado es desconocido');
+  }
+  return compact({
+    id: `${orderId}:${dlocalSubscriptionId}`,
+    gateway: NAME,
+    kind: 'subscription_charge' as const,
+    subscriptionId: planId,
+    status,
+    amount: { value, currency },
+    externalReference: toText(execution.external_id) ?? '',
+    createdAt: readDate(execution.created_at),
+    paidAt: status === 'paid' ? readDate(execution.updated_at) : undefined,
+  });
 }
 
 /**
@@ -170,7 +280,12 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
   const timeoutMs = options.timeoutMs ?? 15_000;
   const doFetch = defaultFetch(options.fetch);
 
-  function translateError(httpStatus: number, data: unknown, paymentId?: string): PaymentsError {
+  function translateError(
+    httpStatus: number,
+    data: unknown,
+    paymentId?: string,
+    subscriptionId?: string,
+  ): PaymentsError {
     const body = isObject(data) ? data : {};
     const code = typeof body.code === 'number' ? body.code : Number(body.code);
     const message = toText(body.message) ?? `HTTP ${httpStatus}`;
@@ -180,6 +295,9 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
     }
     if (paymentId !== undefined && (httpStatus === 404 || code === 4000)) {
       return new PaymentNotFoundError(NAME, paymentId);
+    }
+    if (subscriptionId !== undefined && (httpStatus === 404 || code === 4001)) {
+      return new SubscriptionNotFoundError(NAME, subscriptionId);
     }
     if (httpStatus === 400) {
       const known = KNOWN_REJECTIONS[code];
@@ -199,7 +317,13 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
     });
   }
 
-  async function request(method: 'GET' | 'POST', path: string, body?: JsonObject, paymentId?: string): Promise<unknown> {
+  async function request(
+    method: 'GET' | 'POST' | 'PATCH',
+    path: string,
+    body?: JsonObject,
+    paymentId?: string,
+    subscriptionId?: string,
+  ): Promise<unknown> {
     const { httpStatus, data } = await requestJson({
       gateway: NAME,
       provider: 'dLocal Go',
@@ -210,9 +334,26 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
       body,
       timeoutMs,
     });
-    if (httpStatus < 200 || httpStatus >= 300) throw translateError(httpStatus, data, paymentId);
+    if (httpStatus < 200 || httpStatus >= 300) {
+      throw translateError(httpStatus, data, paymentId, subscriptionId);
+    }
     if (data === undefined) throw unexpectedResponse('el cuerpo no es JSON');
     return data;
+  }
+
+  /** Loads the plan behind a subscription id and the subscription made from it, if any. */
+  async function loadSubscription(
+    subscriptionId: string,
+  ): Promise<{ plan: unknown; subscription: JsonObject | undefined }> {
+    validateSubscriptionId(NAME, subscriptionId);
+    if (!PLAN_ID.test(subscriptionId)) throw new SubscriptionNotFoundError(NAME, subscriptionId);
+    const plan = await request('GET', `/v1/subscription/plan/${subscriptionId}`, undefined, undefined, subscriptionId);
+    const path = `/v1/subscription/plan/${subscriptionId}/subscription/all?page=1&page_size=10`;
+    const list = await request('GET', path, undefined, undefined, subscriptionId);
+    const subscriptions = isObject(list) && Array.isArray(list.data) ? list.data.filter(isObject) : undefined;
+    if (!subscriptions) throw unexpectedResponse('se esperaba una lista de suscripciones');
+    // One plan per subscription: prefer the one that is running, else the latest.
+    return { plan, subscription: subscriptions.find((entry) => entry.active === true) ?? subscriptions.at(-1) };
   }
 
   return {
@@ -257,6 +398,16 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
 
     async getPayment(paymentId: string): Promise<Payment> {
       validatePaymentId(NAME, paymentId);
+      const execution = EXECUTION_PAYMENT_ID.exec(paymentId);
+      if (execution) {
+        const [, executionId, dlocalSubscriptionId] = execution as unknown as [string, string, string];
+        const path = `/v1/subscription/${dlocalSubscriptionId}/execution/${encodeURIComponent(executionId)}`;
+        const found = await request('GET', path, undefined, paymentId);
+        if (!isObject(found)) throw unexpectedResponse('se esperaba un objeto');
+        const embedded = isObject(found.subscription) ? found.subscription : {};
+        const planId = isObject(embedded.plan) ? toText(embedded.plan.id) : undefined;
+        return readExecution(found, dlocalSubscriptionId, planId);
+      }
       const data = await request('GET', `/v1/payments/${encodeURIComponent(paymentId)}`, undefined, paymentId);
       if (!isObject(data)) throw unexpectedResponse('se esperaba un objeto');
       return compact({
@@ -280,12 +431,76 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
       );
     },
 
-    createSubscription: unsupportedSubscriptions('createSubscription'),
-    getSubscription: unsupportedSubscriptions('getSubscription'),
-    cancelSubscription: unsupportedSubscriptions('cancelSubscription'),
-    pauseSubscription: unsupportedSubscriptions('pauseSubscription'),
-    resumeSubscription: unsupportedSubscriptions('resumeSubscription'),
-    listSubscriptionPayments: unsupportedSubscriptions('listSubscriptionPayments'),
+    async createSubscription(subscriptionRequest: CreateSubscriptionRequest): Promise<Subscription> {
+      validateSubscriptionRequest(NAME, subscriptionRequest);
+      const { amount, interval, trial, externalReference } = subscriptionRequest;
+      if (!subscriptionRequest.country && amount.currency !== 'USD') {
+        throw new InvalidRequestError(NAME, 'dLocal Go necesita el país (country) salvo que la moneda sea USD', {
+          field: 'country',
+        });
+      }
+      if (trial && trial.unit !== 'days') {
+        throw new InvalidRequestError(NAME, 'En dLocal Go el período de prueba gratis se indica en días', {
+          field: 'trial',
+        });
+      }
+      for (const field of ['startAt', 'endAt'] as const) {
+        if (subscriptionRequest[field] !== undefined) {
+          throw new InvalidRequestError(NAME, `dLocal Go no permite fijar ${field} en una suscripción`, { field });
+        }
+      }
+      // In dLocal Go a subscription is born when a payer completes a plan's checkout,
+      // so each subscription gets its own plan. The plan's id identifies it here.
+      const plan = await request(
+        'POST',
+        '/v1/subscription/plan',
+        compact({
+          name: subscriptionRequest.description,
+          description: `${subscriptionRequest.description}${REFERENCE_SEPARATOR}${externalReference}`,
+          country: subscriptionRequest.country,
+          currency: amount.currency,
+          amount: amount.value,
+          frequency_type: FREQUENCY_TYPES[interval.unit],
+          frequency_value: interval.value,
+          free_trial_days: trial?.value,
+          notification_url: subscriptionRequest.webhookUrl,
+          success_url: subscriptionRequest.backUrl,
+          back_url: subscriptionRequest.backUrl,
+          error_url: subscriptionRequest.backUrl,
+        }),
+      );
+      return readSubscription(plan, undefined, {
+        externalReference,
+        payerEmail: subscriptionRequest.payerEmail,
+      });
+    },
+
+    async getSubscription(subscriptionId: string): Promise<Subscription> {
+      const { plan, subscription } = await loadSubscription(subscriptionId);
+      return readSubscription(plan, subscription);
+    },
+
+    async cancelSubscription(subscriptionId: string): Promise<Subscription> {
+      validateSubscriptionId(NAME, subscriptionId);
+      if (!PLAN_ID.test(subscriptionId)) throw new SubscriptionNotFoundError(NAME, subscriptionId);
+      // Deactivating the plan cancels the plan and the subscription made from it.
+      const plan = await request('PATCH', `/v1/subscription/plan/${subscriptionId}/deactivate`, undefined, undefined, subscriptionId);
+      return readSubscription(plan, undefined);
+    },
+
+    pauseSubscription: unsupportedPause('pauseSubscription'),
+    resumeSubscription: unsupportedPause('resumeSubscription'),
+
+    async listSubscriptionPayments(subscriptionId: string): Promise<Payment[]> {
+      const { subscription } = await loadSubscription(subscriptionId);
+      const dlocalSubscriptionId = subscription ? toText(subscription.id) : undefined;
+      if (!dlocalSubscriptionId) return []; // nobody subscribed yet
+      const path = `/v1/subscription/plan/${subscriptionId}/subscription/${dlocalSubscriptionId}/execution/all?page=1&page_size=100`;
+      const data = await request('GET', path, undefined, undefined, subscriptionId);
+      const executions = isObject(data) && Array.isArray(data.data) ? data.data : undefined;
+      if (!executions) throw unexpectedResponse('se esperaba una lista de cobros');
+      return executions.filter(isObject).map((execution) => readExecution(execution, dlocalSubscriptionId, subscriptionId));
+    },
 
     async verifyWebhook(webhook: IncomingWebhook): Promise<WebhookEvent> {
       const body = bodyToBytes(webhook?.body);
@@ -309,9 +524,19 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
       } catch (cause) {
         throw new InvalidWebhookError(NAME, 'El cuerpo del aviso no es JSON', { cause });
       }
-      const paymentId = isObject(data) ? toText(data.payment_id) : undefined;
-      if (!paymentId) throw new InvalidWebhookError(NAME, 'El aviso no indica a qué pago se refiere');
-      return { gateway: NAME, type: 'payment', paymentId };
+      const content = isObject(data) ? data : {};
+      const paymentId = toText(content.payment_id);
+      if (paymentId) return { gateway: NAME, type: 'payment', paymentId };
+
+      // Subscription webhooks: `{ invoiceId, subscriptionId, externalId, mid }`, one per charge.
+      const dlocalSubscriptionId = toText(content.subscriptionId);
+      const executionId = toText(content.invoiceId);
+      if (dlocalSubscriptionId && executionId) {
+        return { gateway: NAME, type: 'payment', paymentId: `${executionId}:${dlocalSubscriptionId}` };
+      }
+      // About a subscription, but not about a charge: nothing to fetch with what it brings.
+      if (dlocalSubscriptionId) return { gateway: NAME, type: 'other' };
+      throw new InvalidWebhookError(NAME, 'El aviso no indica a qué pago se refiere');
     },
 
     async getExchangeRate(rateRequest: ExchangeRateRequest): Promise<ExchangeRate> {

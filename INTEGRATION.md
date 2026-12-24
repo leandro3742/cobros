@@ -141,7 +141,8 @@ if (payment?.status === 'paid') await markOrderAsPaid(order.id, payment.id);
 
 ## Subscriptions (recurring charges)
 
-Supported by `mercado-pago` and `mock`. A fixed amount is charged every interval.
+Supported by `mercado-pago`, `dlocal-go` and `mock`, with the same code. A fixed
+amount is charged every interval.
 
 ```ts
 const subscription = await gateway.createSubscription({
@@ -151,7 +152,9 @@ const subscription = await gateway.createSubscription({
   description: 'Monthly plan',                 // up to 60 chars
   payerEmail: customer.email,                  // must be the payer's Mercado Pago account email
   backUrl: 'https://app.example/account',      // https
-  trial: { value: 7, unit: 'days' },           // optional
+  country: 'UY',                               // needed by dlocal-go (unless currency is USD)
+  webhookUrl: 'https://app.example/webhooks/payments', // needed by dlocal-go to send webhooks
+  trial: { value: 7, unit: 'days' },           // optional; dlocal-go takes it in days only
 });
 // Store subscription.id, then redirect the payer to subscription.url to authorise it.
 ```
@@ -218,7 +221,12 @@ Rules:
    `'cancelled'`. Create a new one; a cancelled subscription cannot be resumed.
 4. A `'pending'` subscription can be cancelled but not paused.
 5. Never grant access because the payer came back to `backUrl`. Call `checkSubscription`.
-6. With a free trial, nothing is charged at authorisation (only the card
+6. Always pass `country` and `webhookUrl`: `dlocal-go` needs both, and
+   `mercado-pago` ignores them (its webhooks go to the URL set in its panel).
+7. `dlocal-go` cannot pause or resume (`UnsupportedOperationError`) and sends
+   no webhook for status changes: `onSubscription` never runs there. Its charge
+   webhooks do run `onPaid`. Rely on `checkSubscription` for the status.
+8. With a free trial, nothing is charged at authorisation (only the card
    validation). `checkSubscription` answers `active: true, paid: false` until the
    first real charge.
 
@@ -270,7 +278,7 @@ Every operation rejects with a subclass of `PaymentsError`, which has `code` and
 | `findPaymentByReference` | yes | no | yes |
 | `verifyWebhook` / `createWebhookHandler` | yes | yes | yes |
 | `getExchangeRate` | no | yes | yes |
-| Subscriptions | yes | no | yes |
+| Subscriptions | yes | yes, no pause/resume | yes |
 | `link.paymentId` at creation | no | yes | yes |
 
 ## Setting up the Mercado Pago account

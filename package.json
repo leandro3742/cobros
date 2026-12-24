@@ -1,7 +1,7 @@
 {
   "name": "latam-payments",
-  "version": "0.1.4",
-  "description": "Librería de cobros con una interfaz común para pasarelas de pago: Mercado Pago, dLocal Go y una pasarela simulada para tests.",
+  "version": "0.1.5",
+  "description": "Librería de cobros con una interfaz común para pasarelas de pago: Mercado Pago, dLocal Go y una pasarela simulada para tests. Pagos únicos y suscripciones.",
   "keywords": [
     "pagos",
     "cobros",

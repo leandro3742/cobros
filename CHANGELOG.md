@@ -2,6 +2,14 @@
 
 Este proyecto sigue [versionado semántico](https://semver.org/lang/es/).
 
+## 0.1.5 - 2026-12-24
+
+- **Suscripciones en dLocal Go**, con el mismo código que en Mercado Pago:
+  `createSubscription`, `getSubscription`, `listSubscriptionPayments`, `cancelSubscription`
+  y `checkSubscription`. dLocal Go no permite pausar ni reanudar.
+- `createSubscription` acepta `country` y `webhookUrl`, que dLocal Go necesita.
+- Los avisos de cobros de suscripciones de dLocal Go ejecutan `onPaid`.
+
 ## 0.1.4 - 2026-12-24
 
 dLocal Go verificado contra su ambiente de pruebas.

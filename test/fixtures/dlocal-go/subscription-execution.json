@@ -1,0 +1,16 @@
+{
+  "@id": "2cefc304-ae71-43e1-af36-9020760024a2",
+  "id": 80666,
+  "status": "COMPLETED",
+  "order_id": "ST-3AW2l39UEdMK642EkGVGIH4a443NkGJ5-0",
+  "merchant_checkout_id": 310116,
+  "currency": "UYU",
+  "amount_paid": 990,
+  "amount_received": 23.9,
+  "external_transaction_id": "T-000000-aaaaaaaa-bbbbbbbbbbbbbb-cccccccccccc",
+  "checkout_currency": "UYU",
+  "balance_currency": "USD",
+  "external_id": "sub-1042",
+  "created_at": "2026-12-24T20:13:37",
+  "updated_at": "2026-12-24T20:14:14"
+}

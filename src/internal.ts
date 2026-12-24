@@ -98,6 +98,18 @@ export function validateSubscriptionRequest(gateway: string, request: CreateSubs
       field: 'backUrl',
     });
   }
+  if (request.country !== undefined && !COUNTRY.test(request.country)) {
+    throw new InvalidRequestError(
+      gateway,
+      'El país debe ser un código ISO 3166-1 de dos letras en mayúsculas',
+      { field: 'country' },
+    );
+  }
+  if (request.webhookUrl !== undefined && !/^https:\/\/\S+$/.test(request.webhookUrl)) {
+    throw new InvalidRequestError(gateway, 'La URL de avisos (webhookUrl) debe ser https', {
+      field: 'webhookUrl',
+    });
+  }
   for (const field of ['startAt', 'endAt'] as const) {
     const date = request[field];
     if (date !== undefined && !(date instanceof Date && !Number.isNaN(date.getTime()))) {
@@ -222,7 +234,7 @@ export interface HttpRequest {
   provider: string;
   fetch: typeof fetch;
   url: string;
-  method: 'GET' | 'POST' | 'PUT';
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH';
   headers: Record<string, string>;
   body?: JsonObject;
   timeoutMs: number;

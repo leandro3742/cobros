@@ -291,24 +291,6 @@ describe('Mercado Pago: subscription webhooks', () => {
   );
 });
 
-describe('dLocal Go: subscriptions', () => {
-  it.each([
-    'createSubscription',
-    'getSubscription',
-    'cancelSubscription',
-    'pauseSubscription',
-    'resumeSubscription',
-    'listSubscriptionPayments',
-  ] as const)('%s reports it is not available', async (operation) => {
-    const gateway = createDLocalGoGateway({ apiKey: 'a', secretKey: 'b', environment: 'sandbox' });
-    const error = await (gateway[operation] as (argument: unknown) => Promise<unknown>)(request).catch(
-      (e: unknown) => e,
-    );
-    expect(error).toBeInstanceOf(UnsupportedOperationError);
-    expect(error).toMatchObject({ operation, gateway: 'dlocal-go' });
-  });
-});
-
 describe('mock gateway: subscriptions', () => {
   it('runs the whole life of a subscription', async () => {
     const gateway = createMockGateway();
@@ -471,8 +453,9 @@ describe('checkSubscription', () => {
     await expect(checkSubscription(gateway, 'MOCK-SUB-999')).rejects.toBeInstanceOf(SubscriptionNotFoundError);
   });
 
-  it('passes on the error when the gateway has no subscriptions', async () => {
+  it('passes on the error when the gateway lacks the operation', async () => {
+    // dLocal Go cannot pause a subscription.
     const gateway = createDLocalGoGateway({ apiKey: 'a', secretKey: 'b', environment: 'sandbox' });
-    await expect(checkSubscription(gateway, 'x')).rejects.toBeInstanceOf(UnsupportedOperationError);
+    await expect(gateway.pauseSubscription('1')).rejects.toBeInstanceOf(UnsupportedOperationError);
   });
 });

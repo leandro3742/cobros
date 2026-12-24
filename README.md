@@ -75,7 +75,7 @@ pasarla tal cual.
 | `findPaymentByReference` | Sí | No |
 | Avisos | Sí | Sí |
 | `getExchangeRate` | No | Sí |
-| Suscripciones | Sí | No |
+| Suscripciones | Sí | Sí, sin pausa |
 
 Las operaciones que una pasarela no ofrece rechazan con `UnsupportedOperationError`.
 
@@ -161,7 +161,8 @@ if (payment?.status === 'paid') {
 
 ## Suscripciones
 
-Cobro recurrente de un monto fijo. Disponible en Mercado Pago y en la pasarela simulada.
+Cobro recurrente de un monto fijo. Disponible en Mercado Pago, en dLocal Go y en la
+pasarela simulada, con el mismo código.
 
 ```ts
 const subscription = await gateway.createSubscription({
@@ -171,9 +172,11 @@ const subscription = await gateway.createSubscription({
   description: 'Plan mensual',
   payerEmail: customer.email,
   backUrl: 'https://miapp.com/cuenta',
+  country: 'UY',                                    // lo necesita dLocal Go
+  webhookUrl: 'https://miapp.com/webhooks/payments', // lo necesita dLocal Go para avisar
   trial: { value: 7, unit: 'days' }, // opcional: período gratis antes del primer cobro
 });
-// mandá al pagador a subscription.url para que la autorice
+// guardá subscription.id y mandá al pagador a subscription.url para que la autorice
 ```
 
 | Operación | Qué hace |
@@ -232,6 +235,18 @@ createWebhookHandler({
 
 Conviene usar las dos cosas: los avisos para enterarte enseguida y la consulta diaria
 como respaldo, porque un aviso puede demorar o perderse.
+
+A tener en cuenta con dLocal Go:
+
+- **No se puede pausar ni reanudar**, solo cancelar. `pauseSubscription` y
+  `resumeSubscription` rechazan con `UnsupportedOperationError`.
+- **Hay que pasar `country`** (salvo que cobres en USD) **y `webhookUrl`**: dLocal Go solo
+  avisa si la suscripción lleva su URL.
+- El período de prueba gratis va en días. No admite `startAt` ni `endAt`.
+- Los avisos llegan por cada cobro, a `onPaid`. No hay aviso de cambios de estado, así
+  que `onSubscription` no se ejecuta: usá `checkSubscription`.
+- Por dentro, dLocal Go trabaja con planes: la librería crea un plan por suscripción, y
+  el `id` de la suscripción es el de ese plan.
 
 A tener en cuenta con Mercado Pago:
 

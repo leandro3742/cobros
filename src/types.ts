@@ -153,6 +153,17 @@ export interface CreateSubscriptionRequest {
   payerEmail: string;
   /** Where the payer lands after authorising the subscription. Must be `https`. */
   backUrl: string;
+  /**
+   * Payer's country, ISO 3166-1 alpha-2 (`"UY"`). dLocal Go needs it unless the
+   * currency is USD; Mercado Pago does not use it.
+   */
+  country?: string;
+  /**
+   * Where the gateway sends webhooks for this subscription. dLocal Go only
+   * notifies if it is given. Mercado Pago ignores it: there, webhooks go to
+   * the URL configured in its panel.
+   */
+  webhookUrl?: string;
   /** Free period before the first charge. Cannot be changed later. */
   trial?: BillingInterval;
   /** When charging starts. Defaults to when the payer authorises. */
