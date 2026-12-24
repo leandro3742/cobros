@@ -179,6 +179,13 @@ describe('dLocal Go: createPaymentLink', () => {
     expect(link.expiresAt).toBeUndefined();
   });
 
+  it('computes the expiry from the creation date read as UTC', async () => {
+    const { gateway } = gatewayWith(200, { ...paymentCreated, created_date: '2026-12-24T15:44:52' });
+    const link = await gateway.createPaymentLink({ ...linkRequest, expiration: { value: 2, unit: 'hours' } });
+    expect(link.createdAt?.toISOString()).toBe('2026-12-24T15:44:52.000Z');
+    expect(link.expiresAt?.toISOString()).toBe('2026-12-24T17:44:52.000Z');
+  });
+
   it('does not send optional fields that were not given', async () => {
     const { gateway, calls } = gatewayWith(200, paymentCreated);
     await gateway.createPaymentLink({ amount: { value: 500, currency: 'BRL' }, externalReference: '83778' });
@@ -201,11 +208,31 @@ describe('dLocal Go: createPaymentLink', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('translates a duplicated reference to InvalidRequestError', async () => {
+  it('explains a duplicated reference in Spanish and points at the field', async () => {
     const { gateway } = gatewayWith(400, errorDuplicateReference);
     const error = await gateway.createPaymentLink(linkRequest).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(InvalidRequestError);
-    expect(error).toMatchObject({ code: 'invalid_request', gateway: 'dlocal-go', field: 'order_id' });
+    expect(error).toMatchObject({ code: 'invalid_request', gateway: 'dlocal-go', field: 'externalReference' });
+    expect((error as Error).message).toMatch(/La referencia externa ya fue usada/);
+    expect((error as Error).message).toContain('Order id is duplicated.'); // the original is kept
+  });
+
+  it.each([
+    [5016, 'Amount too low.', 'amount.value', /menor al mínimo/],
+    [5007, 'Amount exceeded.', 'amount.value', /supera el máximo/],
+    [5003, 'Country not supported.', 'country', /no opera en ese país/],
+  ])('explains the rejection %i in Spanish', async (code, theirs, field, ours) => {
+    const { gateway } = gatewayWith(400, { code, message: theirs });
+    const error = await gateway.createPaymentLink(linkRequest).catch((e: unknown) => e);
+    expect(error).toMatchObject({ field });
+    expect((error as Error).message).toMatch(ours);
+  });
+
+  it('passes an unknown rejection through, with the field dLocal Go names', async () => {
+    const { gateway } = gatewayWith(400, { code: 5001, message: 'Invalid parameter.', param: 'document' });
+    const error = await gateway.createPaymentLink(linkRequest).catch((e: unknown) => e);
+    expect((error as Error).message).toBe('dLocal Go rechazó la solicitud: Invalid parameter.');
+    expect(error).toMatchObject({ field: 'document' });
   });
 
   it('fails with GatewayError when the response has no payment URL', async () => {
@@ -254,6 +281,15 @@ describe('dLocal Go: getPayment', () => {
   ])('translates status %s to %s', async (fromDLocal, own) => {
     const { gateway } = gatewayWith(200, { ...paymentPaid, status: fromDLocal });
     expect((await gateway.getPayment('DP-54354')).status).toBe(own);
+  });
+
+  it('reads dates without a time zone as UTC, as dLocal Go really sends them', async () => {
+    // Real answers look like "2026-12-24T15:49:24": no zone, and the time is UTC.
+    const real = { ...paymentPaid, created_date: '2026-12-24T15:48:26', approved_date: '2026-12-24T15:49:24' };
+    const { gateway } = gatewayWith(200, real);
+    const payment = await gateway.getPayment('DP-54354');
+    expect(payment.createdAt?.toISOString()).toBe('2026-12-24T15:48:26.000Z');
+    expect(payment.paidAt?.toISOString()).toBe('2026-12-24T15:49:24.000Z');
   });
 
   it('escapes the id in the URL', async () => {

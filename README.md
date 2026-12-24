@@ -294,6 +294,7 @@ MP_ACCESS_TOKEN=... node examples/try-mercado-pago.mjs 100 UYU
 
 ## dLocal Go
 
+- Verificada contra su ambiente de pruebas: links, consulta, avisos firmados y cotizaciones.
 - Las cuentas de pruebas y de producción son independientes y tienen claves distintas.
 - Los avisos solo llegan si pasaste `webhookUrl` al crear el link. dLocal Go reintenta cada
   10 minutos, hasta 30 días, los avisos que no reciben un 200.

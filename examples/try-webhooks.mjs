@@ -1,45 +1,78 @@
-// Manual check of Mercado Pago webhooks: runs a local server that receives them,
-// verifies the signature and shows what happened with each one.
+// Manual check of webhooks: runs a local server that receives them, verifies the
+// signature and shows what happened with each one. It serves every gateway that
+// has credentials in .env, each on its own path.
 //
 // Usage (credentials come from .env, never from code):
 //
 //   npm run build
-//   node --env-file=.env examples/try-webhooks.mjs https://your-tunnel.example
+//   node --env-file=.env examples/try-webhooks.mjs [public-url] [gateway]
 //
-// The argument is the public URL of a tunnel pointing at this server (port 3000,
-// or PORT). With it, the script also creates a payment link whose webhooks are
-// sent to that URL, so you only have to pay it.
+// - public-url: the public URL of a tunnel pointing at this server (port 3000,
+//   or PORT). With it, the script also creates a payment link whose webhooks go
+//   to that URL, so you only have to pay it.
+// - gateway: `mercado-pago` (default) or `dlocal-go`: where to create that link.
 import { createServer } from 'node:http';
 import { createGateway, createWebhookHandler } from '../dist/index.js';
 
-const accessToken = process.env.MP_ACCESS_TOKEN;
-const webhookSecret = process.env.MP_WEBHOOK_SECRET;
-if (!accessToken || !webhookSecret) {
-  console.error('Faltan MP_ACCESS_TOKEN o MP_WEBHOOK_SECRET en .env.');
+const port = Number(process.env.PORT ?? 3000);
+const publicUrl = process.argv[2]?.replace(/\/+$/, '');
+const linkGateway = process.argv[3] ?? 'mercado-pago';
+
+// One entry per gateway with credentials: its path and its gateway instance.
+const routes = new Map();
+if (process.env.MP_ACCESS_TOKEN && process.env.MP_WEBHOOK_SECRET) {
+  routes.set('/webhooks/payments', {
+    name: 'mercado-pago',
+    gateway: createGateway({
+      gateway: 'mercado-pago',
+      accessToken: process.env.MP_ACCESS_TOKEN,
+      webhookSecret: process.env.MP_WEBHOOK_SECRET,
+    }),
+  });
+}
+if (process.env.DLOCAL_API_KEY && process.env.DLOCAL_SECRET_KEY) {
+  routes.set('/webhooks/dlocal-go', {
+    name: 'dlocal-go',
+    gateway: createGateway({
+      gateway: 'dlocal-go',
+      apiKey: process.env.DLOCAL_API_KEY,
+      secretKey: process.env.DLOCAL_SECRET_KEY,
+      environment: 'sandbox',
+    }),
+  });
+}
+if (routes.size === 0) {
+  console.error(
+    'No hay credenciales en .env (MP_ACCESS_TOKEN y MP_WEBHOOK_SECRET, o DLOCAL_API_KEY y DLOCAL_SECRET_KEY).',
+  );
   process.exit(1);
 }
 
-const port = Number(process.env.PORT ?? 3000);
-const path = '/webhooks/payments';
-const publicUrl = process.argv[2]?.replace(/\/+$/, '');
-
-const gateway = createGateway({ gateway: 'mercado-pago', accessToken, webhookSecret });
-
 let lastError;
 let reported = false;
-const webhooks = createWebhookHandler({
-  gateway,
-  onPayment: (payment) => {
-    reported = true;
-    console.log(`   pago ${payment.id}: ${payment.status} (referencia ${payment.externalReference})`);
-  },
-  onPaid: (payment) => {
-    console.log(`   onPaid ejecutado: acá tu app marcaría como pagada la orden ${payment.externalReference}`);
-  },
-  onError: (error) => {
-    lastError = error;
-  },
-});
+for (const route of routes.values()) {
+  route.handler = createWebhookHandler({
+    gateway: route.gateway,
+    onPayment: (payment) => {
+      reported = true;
+      console.log(
+        `   pago ${payment.id}: ${payment.status}, ${payment.kind} (referencia ${payment.externalReference})`,
+      );
+    },
+    onPaid: (payment) => {
+      console.log(`   onPaid ejecutado: acá tu app marcaría como pagada la orden ${payment.externalReference}`);
+    },
+    onSubscription: (subscription) => {
+      reported = true;
+      console.log(
+        `   suscripción ${subscription.id}: ${subscription.status} (referencia ${subscription.externalReference})`,
+      );
+    },
+    onError: (error) => {
+      lastError = error;
+    },
+  });
+}
 
 let count = 0;
 // Webhooks arrive several at a time; they are handled one by one so that the
@@ -51,30 +84,31 @@ const server = createServer((req, res) => {
 
 async function receive(req, res) {
   const url = new URL(req.url ?? '/', 'http://localhost');
-  if (req.method !== 'POST' || url.pathname !== path) {
+  const route = routes.get(url.pathname);
+  if (req.method !== 'POST' || !route) {
     res.statusCode = 404;
     res.end();
     return;
   }
   count += 1;
   // Only non-sensitive facts about the request are printed: no secrets, no body.
-  console.log(`\n#${count} ${new Date().toLocaleTimeString()} aviso recibido`);
+  const signed = req.headers['x-signature'] ?? req.headers['authorization'];
+  console.log(`\n#${count} ${new Date().toLocaleTimeString()} aviso recibido para ${route.name}`);
   console.log(
     `   parámetros: ${[...url.searchParams.keys()].join(', ') || '(ninguno)'} | ` +
-      `x-signature: ${req.headers['x-signature'] ? 'sí' : 'NO'} | ` +
-      `x-request-id: ${req.headers['x-request-id'] ? 'sí' : 'NO'} | ` +
+      `firma: ${signed ? 'sí' : 'NO'} | ` +
       `tipo: ${url.searchParams.get('type') ?? url.searchParams.get('topic') ?? '(sin tipo en la URL)'}`,
   );
 
   lastError = undefined;
   reported = false;
-  await webhooks.node(req, res);
+  await route.handler.node(req, res);
 
   if (res.statusCode === 200) {
     console.log(
       reported
         ? '   firma válida -> respondido 200'
-        : '   respondido 200 sin hacer nada (formato viejo, o aviso que no es de un pago)',
+        : '   respondido 200 sin hacer nada (formato viejo, validación de tarjeta, o aviso que no es de un pago)',
     );
   } else if (res.statusCode === 400) {
     console.log(`   AVISO RECHAZADO -> respondido 400: ${lastError?.message ?? 'firma no válida'}`);
@@ -86,22 +120,31 @@ async function receive(req, res) {
 }
 
 server.listen(port, async () => {
-  console.log(`Escuchando avisos en http://localhost:${port}${path}`);
+  for (const [path, route] of routes) {
+    console.log(`Escuchando avisos de ${route.name} en http://localhost:${port}${path}`);
+  }
   if (!publicUrl) {
-    console.log('Sin URL pública: solo se reciben avisos de lo que esté configurado en el panel.');
+    console.log('Sin URL pública: solo se reciben avisos de lo que esté configurado en el panel de la pasarela.');
     return;
   }
+  const entry = [...routes].find(([, route]) => route.name === linkGateway);
+  if (!entry) {
+    console.error(`No hay credenciales en .env para la pasarela ${linkGateway}.`);
+    return;
+  }
+  const [path, route] = entry;
   const webhookUrl = `${publicUrl}${path}`;
-  console.log(`URL para configurar en el panel de Mercado Pago: ${webhookUrl}`);
+  console.log(`URL de avisos de ${route.name}: ${webhookUrl}`);
   try {
     const externalReference = `aviso-${Date.now()}`;
-    const link = await gateway.createPaymentLink({
+    const link = await route.gateway.createPaymentLink({
       amount: { value: 100, currency: 'UYU' },
       externalReference,
-      description: 'Prueba de avisos de la librería de cobros',
+      description: 'Prueba de avisos de latam-payments',
+      country: 'UY',
       webhookUrl,
     });
-    console.log(`\nLink creado (referencia ${externalReference}). Pagalo con la cuenta compradora de prueba:`);
+    console.log(`\nLink de ${route.name} creado (referencia ${externalReference}). Pagalo:`);
     console.log(`\n  ${link.url}\n`);
     console.log('Esperando avisos (Ctrl+C para cortar)...');
   } catch (error) {

@@ -79,6 +79,24 @@ const EXPIRATION_UNITS = { minutes: 'MINUTES', hours: 'HOURS', days: 'DAYS' } as
 
 const WEBHOOK_SIGNATURE = /^V2-HMAC-SHA256,\s*Signature:\s*([0-9a-fA-F]{64})$/;
 
+/**
+ * dLocal Go sends dates without a time zone (`2026-12-24T15:49:24`), and they are
+ * UTC. JavaScript would read them as local time, so the zone is made explicit.
+ */
+function readDate(value: unknown): Date | undefined {
+  const withoutZone = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value);
+  return toDate(withoutZone ? `${value}Z` : value);
+}
+
+/** Rejections dLocal Go answers in English, by error code, explained in Spanish. */
+const KNOWN_REJECTIONS: Record<number, { message: string; field?: string }> = {
+  5003: { message: 'dLocal Go no opera en ese país', field: 'country' },
+  5007: { message: 'El monto supera el máximo que permite dLocal Go', field: 'amount.value' },
+  5009: { message: 'La referencia externa ya fue usada en otro pago', field: 'externalReference' },
+  5010: { message: 'El medio de pago no está disponible' },
+  5016: { message: 'El monto es menor al mínimo que permite dLocal Go', field: 'amount.value' },
+};
+
 function unexpectedResponse(detail: string): GatewayError {
   return new GatewayError(NAME, `Respuesta inesperada de dLocal Go: ${detail}`);
 }
@@ -164,6 +182,13 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
       return new PaymentNotFoundError(NAME, paymentId);
     }
     if (httpStatus === 400) {
+      const known = KNOWN_REJECTIONS[code];
+      // The original text is kept at the end, to search for it in dLocal Go's docs.
+      if (known) {
+        return new InvalidRequestError(NAME, `${known.message} (dLocal Go: "${message}")`, {
+          field: known.field ?? toText(body.param),
+        });
+      }
       return new InvalidRequestError(NAME, `dLocal Go rechazó la solicitud: ${message}`, {
         field: toText(body.param),
       });
@@ -216,7 +241,7 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
       const paymentId = toText(data.id);
       const url = toText(data.redirect_url);
       if (!paymentId || !url) throw unexpectedResponse('faltan el id o la URL de pago');
-      const createdAt = toDate(data.created_date);
+      const createdAt = readDate(data.created_date);
       return compact({
         linkId: paymentId,
         paymentId,
@@ -242,8 +267,8 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
         amount: readAmount(data),
         externalReference: toText(data.order_id) ?? '',
         payer: readPayer(data.payer),
-        createdAt: toDate(data.created_date),
-        paidAt: toDate(data.approved_date),
+        createdAt: readDate(data.created_date),
+        paidAt: readDate(data.approved_date),
       });
     },
 

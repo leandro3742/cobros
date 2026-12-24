@@ -2,6 +2,16 @@
 
 Este proyecto sigue [versionado semántico](https://semver.org/lang/es/).
 
+## 0.1.4 - 2026-12-24
+
+dLocal Go verificado contra su ambiente de pruebas.
+
+- **Corregido: las fechas de dLocal Go salían corridas.** dLocal Go las manda sin zona
+  horaria, en UTC, y se leían como hora local de la máquina. Afectaba `createdAt`,
+  `paidAt` y `expiresAt`.
+- Los rechazos conocidos de dLocal Go se explican en español e indican el campo.
+- El script de prueba de avisos atiende Mercado Pago y dLocal Go a la vez.
+
 ## 0.1.3 - 2026-12-23
 
 Correcciones a partir del primer uso en un proyecto real.

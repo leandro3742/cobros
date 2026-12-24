@@ -5,7 +5,7 @@ partir de la documentación de cada proveedor. Este archivo registra qué se com
 además contra la API real, y qué no. **Lo que figura como "sin verificar" puede fallar
 en producción aunque los tests pasen.**
 
-Última actualización: 2026-12-23.
+Última actualización: 2026-12-24.
 
 ## Mercado Pago, variante Preferences (Checkout Pro)
 
@@ -75,6 +75,8 @@ Verificado con una cuenta de prueba de Uruguay, en UYU, con frecuencia diaria y 
 | Pausar y reanudar una suscripción activa | Verificado |
 | Cancelar, y que cancelar es definitivo | Verificado |
 | Aviso firmado de un cambio en la suscripción (`onSubscription`), y su rechazo si se altera el id | Verificado |
+| Aviso del pago de un cobro recurrente (`onPaid`), con el evento "Pagos" activado | Verificado |
+| Aviso del cobro programado (`subscription_authorized_payment`): llega, y la librería lo acepta e ignora | Verificado |
 | Errores: suscripción inexistente, email inválido, transición no permitida | Verificado |
 
 Comportamientos reales que no figuran en la documentación de Mercado Pago:
@@ -115,8 +117,6 @@ suscripción, y "Pagos" para el pago de cada cobro.
 
 | Qué | Por qué no se probó | Riesgo si falla |
 | --- | --- | --- |
-| **Aviso del pago de cada cobro** (`onPaid` por cada cobro) | En el segundo cobro (2026-12-22) no llegó, porque el evento "Pagos" estaba apagado. Ya activado, el mismo evento avisó bien un pago único; falta verlo en un cobro de suscripción, el del 2026-12-23 | Bajo. Igual conviene consultar además con `checkSubscription` |
-| **Aviso del cobro programado** (`subscription_authorized_payment`) | Con "Planes y suscripciones" activado, no llegó en el segundo cobro. La librería lo acepta e ignora | Ninguno: el cobro se sigue por el aviso de pago o por consulta |
 | **Validación de tarjeta en otros países o medios de pago** | Solo se vio una, en Uruguay, con tarjeta de crédito | Si en otro caso no trajera la marca `binary_mode`, se informaría como un pago común y `onPaid` se ejecutaría |
 | **Primer cobro real consultado en el mismo instante de crearse** | No se midió si Mercado Pago ya lo lista como cobro registrado en ese instante | Si no lo listara todavía, se tomaría por validación y `onPaid` no correría en ese aviso. `checkSubscription` lo detecta igual |
 | **Cobro recurrente rechazado y sus reintentos** | No se reprodujo. Mercado Pago no documenta cuántos reintentos hace | No se sabe en qué estado queda la suscripción |
@@ -162,10 +162,34 @@ titular**. `APRO` aprueba; cualquier otro nombre rechaza con "error general"
 
 ## dLocal Go
 
-**Nada verificado contra la API real**: no hubo credenciales. Todo sale de su
-documentación. Puntos de mayor riesgo:
+Verificado contra el ambiente de pruebas (sandbox), en Uruguay y en UYU.
 
-- La firma de los avisos: el ejemplo de la documentación no coincide con la fórmula que
-  la misma documentación describe.
-- Las cotizaciones: la documentación solo muestra ese servicio en producción.
-- El monto en unidades mayores: no está dicho de forma explícita.
+| Qué | Estado |
+| --- | --- |
+| Credenciales y crear link de pago | Verificado |
+| El monto va en unidades mayores (pesos, no centavos) | Verificado |
+| Vencimiento del link y `expiresAt` | Verificado |
+| Pago aprobado con tarjeta de prueba (`paid`) | Verificado |
+| `getPayment`, con datos del pagador | Verificado |
+| Aviso firmado: se acepta, y se rechaza si se altera o se reformatea el cuerpo | Verificado |
+| `getExchangeRate` en sandbox | Verificado |
+| Errores: credenciales inválidas, pago inexistente, referencia repetida, monto mínimo | Verificado |
+
+Comportamientos reales que no figuran con claridad en su documentación:
+
+- **Las fechas llegan sin zona horaria y son UTC** (`2026-12-24T15:49:24`). La librería
+  las lee como UTC. Se comprobó comparando la fecha de creación de un link con el reloj.
+- La firma de los avisos funciona con la fórmula documentada, aunque el ejemplo de su
+  documentación no coincida con ella.
+- El aviso trae solo el id del pago; el estado se consulta aparte.
+
+### Sin verificar
+
+| Qué | Por qué no se probó | Riesgo si falla |
+| --- | --- | --- |
+| **Pago rechazado, cancelado y vencido** | No se reprodujeron | Un estado podría informarse mal |
+| **Reembolso** | No se probó. Su aviso tiene la misma forma que el de un pago | Un pago devuelto podría seguir figurando `paid`: dLocal Go no tiene un estado "devuelto" en el pago |
+| **Medios en efectivo o transferencia** (`pending`) | Solo se pagó con tarjeta | Estado pendiente sin comprobar |
+| **Otros países y monedas** | Solo Uruguay en UYU | Documentos y montos distintos |
+| **Producción** | Solo sandbox | Diferencias entre ambientes |
+| **Suscripciones** | La librería no las ofrece para dLocal Go | — |
