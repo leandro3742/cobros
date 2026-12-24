@@ -97,6 +97,8 @@ Todas las pasarelas cumplen `Gateway`:
   `currency` es el código ISO 4217 en mayúsculas.
 - **`PaymentStatus`**: `'pending' | 'paid' | 'rejected' | 'expired' | 'cancelled' | 'refunded' | 'disputed'`.
   Solo `'paid'` significa que el dinero se cobró.
+- **`credited`** y **`fee`**, en cada pago cobrado: lo que te acreditó la pasarela y su
+  comisión. Ver [Cuánto cobraste y cuánto te quedó](#cuánto-cobraste-y-cuánto-te-quedó).
 - **`kind`**, en cada pago: `'payment'` (un pago común, como el de un link),
   `'subscription_charge'` (el cobro de una suscripción; `subscriptionId` dice cuál) o
   `'card_validation'` (la validación de tarjeta de una suscripción: no es un cobro).
@@ -106,6 +108,40 @@ Todas las pasarelas cumplen `Gateway`:
 - **`expiresAt`**: si pediste `expiration`, `createPaymentLink` devuelve la fecha en que el
   link deja de aceptar pagos. Guardala: un link que vence sin que nadie pague no genera aviso.
 - **`Payer`**: `{ name?, email?, phone?, document?: { type, number }, reference? }`.
+
+## Cuánto cobraste y cuánto te quedó
+
+Cada pago cobrado dice las dos cosas:
+
+```ts
+const payment = await gateway.getPayment(paymentId);
+
+payment.amount;   // { value: 100, currency: 'UYU' }    lo que pagó el cliente
+payment.credited; // { value: 93.91, currency: 'UYU' }  lo que te acreditó la pasarela
+payment.fee;      // { value: 6.09, currency: 'UYU' }   la comisión de la pasarela
+```
+
+| | `amount` | `credited` | `fee` |
+| --- | --- | --- | --- |
+| Mercado Pago | Lo que pagó el cliente | Lo que recibís, descontada la comisión, en la misma moneda | La comisión de Mercado Pago |
+| dLocal Go | Lo que pagó el cliente | Lo acreditado en tu saldo, **en la moneda de tu cuenta** | La comisión, en la moneda de tu cuenta |
+
+A tener en cuenta:
+
+- **`credited` puede venir en otra moneda que `amount`.** dLocal Go convierte: un cobro de
+  UYU 100 puede acreditarse como USD 2,42 si tu cuenta está en dólares. No sumes
+  `credited` de pagos distintos sin mirar la moneda.
+- **Solo está mientras el pago está `paid`.** En un pago pendiente, rechazado o devuelto,
+  `credited` y `fee` no vienen: no hay plata tuya ahí.
+- Llega igual en `onPaid`, así que podés guardarlo al confirmar el pago:
+
+  ```ts
+  onPaid: async (payment) => saveIncome(payment.externalReference, payment.amount, payment.credited),
+  ```
+- En Mercado Pago, `listSubscriptionPayments` y `checkSubscription` no traen `credited`:
+  Mercado Pago no lo informa en ese listado. Para tenerlo, consultá el pago con
+  `getPayment(payment.id)`, o tomalo de `onPaid`.
+- La pasarela simulada acredita el monto completo, sin comisión.
 
 ## Avisos (webhooks)
 

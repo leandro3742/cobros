@@ -60,6 +60,23 @@ describe('mock gateway', () => {
     expect(payment.paidAt !== undefined).toBe(status === 'paid');
   });
 
+  it('credits the whole amount with no fee while a payment is paid, and nothing otherwise', async () => {
+    const gateway = createMockGateway();
+    const link = await gateway.createPaymentLink(linkRequest);
+    expect((await gateway.getPayment(link.paymentId)).credited).toBeUndefined();
+
+    gateway.setPaymentStatus(link.paymentId, 'paid');
+    expect(await gateway.getPayment(link.paymentId)).toMatchObject({
+      credited: { value: 1500.5, currency: 'UYU' },
+      fee: { value: 0, currency: 'UYU' },
+    });
+
+    gateway.setPaymentStatus(link.paymentId, 'refunded');
+    const refunded = await gateway.getPayment(link.paymentId);
+    expect(refunded.credited).toBeUndefined();
+    expect(refunded.fee).toBeUndefined();
+  });
+
   it('gives distinct ids and lists the payments created', async () => {
     const gateway = createMockGateway();
     const a = await gateway.createPaymentLink(linkRequest);

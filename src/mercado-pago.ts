@@ -134,13 +134,22 @@ function readPayment(data: unknown, origin: PaymentOrigin = { kind: 'payment' })
   if (!id || value === undefined || typeof currency !== 'string') {
     throw unexpectedResponse('faltan el id, el monto o la moneda del pago');
   }
+  const status = readStatus(data);
+  // Mercado Pago keeps reporting the net amount after a refund, so it only counts while paid.
+  const details = isObject(data.transaction_details) ? data.transaction_details : {};
+  const net = status === 'paid' ? toNumber(details.net_received_amount) : undefined;
+  const fees = Array.isArray(data.fee_details) ? data.fee_details.filter(isObject) : [];
+  const ownFees = fees.filter((fee) => fee.fee_payer === 'collector').map((fee) => toNumber(fee.amount) ?? 0);
+  const fee = net !== undefined && fees.length > 0 ? ownFees.reduce((sum, amount) => sum + amount, 0) : undefined;
   return compact({
     id,
     gateway: NAME,
     kind: origin.kind,
     subscriptionId: origin.subscriptionId,
-    status: readStatus(data),
+    status,
     amount: { value, currency },
+    credited: net !== undefined && net > 0 ? { value: net, currency } : undefined,
+    fee: fee !== undefined ? { value: Math.round(fee * 100) / 100, currency } : undefined,
     externalReference: toText(data.external_reference) ?? '',
     payer: readPayer(data.payer),
     createdAt: toDate(data.date_created),

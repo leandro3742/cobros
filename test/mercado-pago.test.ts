@@ -229,6 +229,8 @@ describe('Mercado Pago: getPayment', () => {
       kind: 'payment',
       status: 'paid',
       amount: { value: 1500.5, currency: 'UYU' },
+      credited: { value: 1409.12, currency: 'UYU' },
+      fee: { value: 91.38, currency: 'UYU' },
       externalReference: 'orden-1042',
       payer: {
         name: 'Ana Pereira',
@@ -254,6 +256,46 @@ describe('Mercado Pago: getPayment', () => {
   ])('translates %s (%s) to %s', async (status, status_detail, own) => {
     const { gateway } = gatewayWith(200, { ...paymentApproved, status, status_detail });
     expect((await gateway.getPayment('20359978')).status).toBe(own);
+  });
+
+  it('reports what was credited and the fee, as on a real payment', async () => {
+    // Real answer: UYU 100 charged, UYU 93.91 credited, UYU 6.09 of fee.
+    const real = {
+      ...paymentApproved,
+      transaction_amount: 100,
+      transaction_details: { net_received_amount: 93.91, total_paid_amount: 100 },
+      fee_details: [{ type: 'mercadopago_fee', amount: 6.09, fee_payer: 'collector' }],
+    };
+    const { gateway } = gatewayWith(200, real);
+    const payment = await gateway.getPayment('20359978');
+    expect(payment.amount).toEqual({ value: 100, currency: 'UYU' });
+    expect(payment.credited).toEqual({ value: 93.91, currency: 'UYU' });
+    expect(payment.fee).toEqual({ value: 6.09, currency: 'UYU' });
+  });
+
+  it('adds up several fees and leaves out the ones the payer bears', async () => {
+    const real = {
+      ...paymentApproved,
+      fee_details: [
+        { type: 'mercadopago_fee', amount: 6.09, fee_payer: 'collector' },
+        { type: 'financing_fee', amount: 12.5, fee_payer: 'payer' },
+        { type: 'application_fee', amount: 1.1, fee_payer: 'collector' },
+      ],
+    };
+    const { gateway } = gatewayWith(200, real);
+    expect((await gateway.getPayment('20359978')).fee).toEqual({ value: 7.19, currency: 'UYU' });
+  });
+
+  it.each([
+    ['refunded', 93.91], // Mercado Pago keeps reporting the net amount after a refund
+    ['pending', 0],
+    ['rejected', 0],
+  ])('reports nothing credited for a %s payment', async (status, net) => {
+    const real = { ...paymentApproved, status, transaction_details: { net_received_amount: net } };
+    const { gateway } = gatewayWith(200, real);
+    const payment = await gateway.getPayment('20359978');
+    expect(payment.credited).toBeUndefined();
+    expect(payment.fee).toBeUndefined();
   });
 
   it('accepts the amount as text and tolerates an empty payer', async () => {

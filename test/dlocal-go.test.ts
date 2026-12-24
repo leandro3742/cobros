@@ -261,6 +261,8 @@ describe('dLocal Go: getPayment', () => {
       kind: 'payment',
       status: 'paid',
       amount: { value: 500, currency: 'BRL' },
+      credited: { value: 480.25, currency: 'BRL' },
+      fee: { value: 19.75, currency: 'BRL' },
       externalReference: '83778',
       payer: {
         name: 'Ana Pereira',
@@ -281,6 +283,26 @@ describe('dLocal Go: getPayment', () => {
   ])('translates status %s to %s', async (fromDLocal, own) => {
     const { gateway } = gatewayWith(200, { ...paymentPaid, status: fromDLocal });
     expect((await gateway.getPayment('DP-54354')).status).toBe(own);
+  });
+
+  it('reports what was credited in the balance currency, which can differ from the charged one', async () => {
+    // Real sandbox answer: UYU 100 charged, credited as USD 2.42 with no fee.
+    const real = { ...paymentPaid, amount: 100, currency: 'UYU', balance_amount: 2.42, balance_fee: 0, balance_currency: 'USD' };
+    const { gateway } = gatewayWith(200, real);
+    const payment = await gateway.getPayment('DP-54354');
+    expect(payment.amount).toEqual({ value: 100, currency: 'UYU' });
+    expect(payment.credited).toEqual({ value: 2.42, currency: 'USD' });
+    expect(payment.fee).toEqual({ value: 0, currency: 'USD' });
+  });
+
+  it('reports nothing credited while the payment is not paid', async () => {
+    // Real sandbox answer for a pending payment: only the balance currency is there.
+    const pending = { ...paymentCreated, balance_currency: 'USD' };
+    const { gateway } = gatewayWith(200, pending);
+    const payment = await gateway.getPayment('DP-54354');
+    expect(payment.status).toBe('pending');
+    expect(payment.credited).toBeUndefined();
+    expect(payment.fee).toBeUndefined();
   });
 
   it('reads dates without a time zone as UTC, as dLocal Go really sends them', async () => {

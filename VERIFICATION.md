@@ -24,6 +24,7 @@ Verificado con una cuenta de prueba de Uruguay, en UYU.
 | Avisos en formato viejo (IPN): se aceptan y se ignoran | Verificado |
 | Aviso de un pago por la configuración del panel (evento "Pagos"), para un link sin URL de aviso propia | Verificado |
 | Errores: token inválido, pago inexistente | Verificado |
+| Monto acreditado y comisión (`credited`, `fee`) en un pago cobrado, y ausentes en uno devuelto, pendiente o rechazado | Verificado |
 
 ### Sin verificar
 
@@ -43,6 +44,8 @@ tests con respuestas armadas, no por pagos reales.
 
 ### Notas
 
+- Mercado Pago sigue informando el monto neto recibido en un pago ya devuelto. Por eso
+  la librería solo informa `credited` y `fee` mientras el pago está cobrado.
 - Un link que vence sin que nadie intente pagar no genera aviso ni pago. Se detecta con
   `expiresAt`.
 - Cuando el link lleva su propia URL de aviso (`webhookUrl`), cada evento llega por dos
@@ -174,6 +177,7 @@ Verificado contra el ambiente de pruebas (sandbox), en Uruguay y en UYU.
 | Aviso firmado: se acepta, y se rechaza si se altera o se reformatea el cuerpo | Verificado |
 | `getExchangeRate` en sandbox | Verificado |
 | Errores: credenciales inválidas, pago inexistente, referencia repetida, monto mínimo | Verificado |
+| Monto acreditado (`credited`) en la moneda del saldo, en pagos únicos y en cobros de suscripciones | Verificado |
 | Suscripción: crearla, que el pagador se suscriba y pase a `active` | Verificado |
 | Suscripción: primer cobro, leído con `listSubscriptionPayments`, `getPayment` y `checkSubscription` | Verificado |
 | Suscripción: aviso firmado de un cobro, que ejecuta `onPaid` con la referencia | Verificado |
@@ -209,11 +213,15 @@ Comportamientos reales que no figuran con claridad en su documentación:
 - La firma de los avisos funciona con la fórmula documentada, aunque el ejemplo de su
   documentación no coincida con ella.
 - El aviso trae solo el id del pago; el estado se consulta aparte.
+- **dLocal Go acredita en la moneda del saldo de la cuenta, que puede no ser la del
+  cobro.** La cuenta de prueba tiene el saldo en USD: un cobro de UYU 100 se acreditó como
+  USD 2,42. Si eso es configurable o depende de la cuenta, no se comprobó.
 
 ### Sin verificar
 
 | Qué | Por qué no se probó | Riesgo si falla |
 | --- | --- | --- |
+| **Comisión real de dLocal Go, y si lo acreditado ya la descuenta** | En el sandbox la comisión figura en cero, así que no se pudo ver | `credited` podría ser el monto antes de la comisión; hay que mirarlo con un cobro de producción |
 | **Pago cancelado, vencido, o rechazado en forma definitiva** | Con tarjeta rechazada el pago siguió pendiente; no se vio ninguno pasar a `REJECTED`, `CANCELLED` o `EXPIRED` | Un estado final podría informarse mal |
 | **Reembolso** | No se probó. Su aviso tiene la misma forma que el de un pago | Un pago devuelto podría seguir figurando `paid`: dLocal Go no tiene un estado "devuelto" en el pago |
 | **Medios en efectivo o transferencia** (`pending`) | Solo se pagó con tarjeta | Estado pendiente sin comprobar |

@@ -42,5 +42,18 @@
       "unit": "online_payments",
       "sub_unit": "checkout_pro"
     }
-  }
+  },
+  "transaction_details": {
+    "net_received_amount": 1409.12,
+    "total_paid_amount": 1500.5,
+    "overpaid_amount": 0,
+    "installment_amount": 1500.5
+  },
+  "fee_details": [
+    {
+      "type": "mercadopago_fee",
+      "amount": 91.38,
+      "fee_payer": "collector"
+    }
+  ]
 }

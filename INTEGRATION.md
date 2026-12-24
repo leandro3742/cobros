@@ -250,6 +250,27 @@ Every `Payment` has a `kind`:
 | `'subscription_charge'` | A charge of a subscription; `subscriptionId` says which | yes, when paid |
 | `'card_validation'` | The card check made when a subscription is authorised. Not a payment for anything | never |
 
+## What was charged and what was credited
+
+A paid `Payment` carries both sides:
+
+```ts
+payment.amount;   // { value: 100, currency: 'UYU' }    what the payer was charged
+payment.credited; // { value: 93.91, currency: 'UYU' }  what the gateway credited to the account
+payment.fee;      // { value: 6.09, currency: 'UYU' }   the gateway's fee
+```
+
+- `credited` and `fee` exist only while `status === 'paid'`. A pending, rejected
+  or refunded payment has neither; always handle them as optional.
+- **`credited.currency` can differ from `amount.currency`.** `dlocal-go` settles
+  in the account's currency (e.g. UYU 100 charged, USD 2.42 credited). Never add
+  up `credited` across payments without grouping by currency, and store the
+  currency next to the value.
+- For income reports, save both in `onPaid`:
+  `saveIncome(payment.externalReference, payment.amount, payment.credited)`.
+- On `mercado-pago`, payments returned by `listSubscriptionPayments` /
+  `checkSubscription` lack `credited`; call `getPayment(payment.id)` for it.
+
 ## Payment statuses
 
 `'pending' | 'paid' | 'rejected' | 'expired' | 'cancelled' | 'refunded' | 'disputed'`

@@ -115,7 +115,17 @@ export interface Payment {
   /** The subscription this payment belongs to, when it is a subscription charge. */
   subscriptionId?: string;
   status: PaymentStatus;
+  /** What the payer was charged. */
   amount: Money;
+  /**
+   * What the gateway credited to your account for this payment: the amount after
+   * its fees and, when the gateway converts, in the currency it settles in (so it
+   * can differ from `amount.currency`). Only present while the payment is `paid`
+   * and the gateway reports it; a refunded payment has none.
+   */
+  credited?: Money;
+  /** The gateway's fee on this payment, in the same currency as `credited`. */
+  fee?: Money;
   externalReference: string;
   payer?: Payer;
   createdAt?: Date;

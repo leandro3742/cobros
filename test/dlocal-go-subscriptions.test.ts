@@ -252,6 +252,7 @@ describe('dLocal Go: the charges of a subscription', () => {
     subscriptionId: PLAN_ID,
     status: 'paid',
     amount: { value: 990, currency: 'UYU' },
+    credited: { value: 23.9, currency: 'USD' }, // dLocal Go credits this account in dollars
     externalReference: 'sub-1042',
     createdAt: new Date('2026-12-24T20:13:37.000Z'),
     paidAt: new Date('2026-12-24T20:14:14.000Z'),
@@ -276,6 +277,7 @@ describe('dLocal Go: the charges of a subscription', () => {
     const [payment] = await gateway.listSubscriptionPayments(PLAN_ID);
     expect(payment?.status).toBe(ours);
     expect(payment?.paidAt !== undefined).toBe(ours === 'paid');
+    expect(payment?.credited !== undefined).toBe(ours === 'paid');
   });
 
   it('reads an attempt whose card was rejected: no amount nor reference on it, so both come from the plan', async () => {

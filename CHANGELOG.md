@@ -2,6 +2,12 @@
 
 Este proyecto sigue [versionado semántico](https://semver.org/lang/es/).
 
+## 0.1.7 - 2026-12-24
+
+- **Cada pago cobrado informa cuánto te acreditó la pasarela y su comisión**: `credited` y
+  `fee`, además de `amount` (lo que pagó el cliente). En dLocal Go, `credited` viene en la
+  moneda del saldo de la cuenta, que puede no ser la del cobro.
+
 ## 0.1.6 - 2026-12-24
 
 Correcciones tras probar rechazos y prueba gratis en dLocal Go.

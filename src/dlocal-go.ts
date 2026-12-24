@@ -122,6 +122,12 @@ function readAmount(data: JsonObject): Money {
   return { value, currency };
 }
 
+/** What dLocal Go credited to the account balance, in the balance's currency. */
+function readCredited(amount: unknown, currency: unknown): Money | undefined {
+  const value = toNumber(amount);
+  return value !== undefined && typeof currency === 'string' ? { value, currency } : undefined;
+}
+
 function readPayer(raw: unknown): Payer | undefined {
   if (!isObject(raw)) return undefined;
   const name =
@@ -263,6 +269,7 @@ function readExecution(execution: JsonObject, dlocalSubscriptionId: string, plan
     subscriptionId: toText(planData.id),
     status,
     amount: { value, currency },
+    credited: status === 'paid' ? readCredited(execution.amount_received, execution.balance_currency) : undefined,
     externalReference: toText(execution.external_id) ?? referenceInPlan ?? '',
     createdAt: readDate(execution.created_at),
     paidAt: status === 'paid' ? readDate(execution.updated_at) : undefined,
@@ -416,12 +423,16 @@ export function createDLocalGoGateway(options: DLocalGoOptions): Gateway {
       }
       const data = await request('GET', `/v1/payments/${encodeURIComponent(paymentId)}`, undefined, paymentId);
       if (!isObject(data)) throw unexpectedResponse('se esperaba un objeto');
+      const status = readStatus(data);
+      const paid = status === 'paid';
       return compact({
         id: toText(data.id) ?? paymentId,
         gateway: NAME,
         kind: 'payment' as const,
-        status: readStatus(data),
+        status,
         amount: readAmount(data),
+        credited: paid ? readCredited(data.balance_amount, data.balance_currency) : undefined,
+        fee: paid ? readCredited(data.balance_fee, data.balance_currency) : undefined,
         externalReference: toText(data.order_id) ?? '',
         payer: readPayer(data.payer),
         createdAt: readDate(data.created_date),

@@ -285,8 +285,18 @@ export function createMockGateway(options: MockGatewayOptions = {}): MockGateway
         });
       }
       payment.status = status;
-      if (status === 'paid') payment.paidAt = new Date();
-      else delete payment.paidAt;
+      if (status === 'paid') {
+        payment.paidAt = new Date();
+        // The mock credits the whole amount, with no fee, unless it is a card validation.
+        if (payment.kind !== 'card_validation') {
+          payment.credited = { ...payment.amount };
+          payment.fee = { value: 0, currency: payment.amount.currency };
+        }
+      } else {
+        delete payment.paidAt;
+        delete payment.credited;
+        delete payment.fee;
+      }
       return copy(payment);
     },
 
@@ -315,7 +325,11 @@ export function createMockGateway(options: MockGatewayOptions = {}): MockGateway
         externalReference: subscription.externalReference,
         createdAt: new Date(),
       };
-      if (status === 'paid') payment.paidAt = new Date();
+      if (status === 'paid') {
+        payment.paidAt = new Date();
+        payment.credited = { ...subscription.amount };
+        payment.fee = { value: 0, currency: subscription.amount.currency };
+      }
       store.set(payment.id, payment);
       subscriptionPayments.set(subscriptionId, [...(subscriptionPayments.get(subscriptionId) ?? []), payment.id]);
       return copy(payment);
